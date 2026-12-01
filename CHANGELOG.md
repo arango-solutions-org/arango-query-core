@@ -6,6 +6,27 @@ exact versions (contextual-data-fabric CC-9) and re-run their golden /
 eval suites on every bump — pre-1.0, **minor** bumps may break the API
 and this file must say so explicitly.
 
+## [0.2.11] - 2026-12-01
+
+### Fixed
+
+- **`arango_query_core.nl.providers._get_default_provider` is back, as a
+  deprecated alias** (#27). 0.2.10 removed it as unused, but arango-cypher-py
+  checkouts from before arango-cypher#113 import it, so `import arango_cypher`
+  failed there. It now warns `DeprecationWarning` and returns
+  `get_llm_provider()`. Unlike the original it does not cache: it reads the
+  environment on each call. It and `_NoopRetriever` may be removed in 0.2.12
+  at the earliest.
+
+### Added
+
+- **A test that every name a consumer imports still imports**
+  (`tests/test_consumer_contract.py`). It pins the 67 module/name pairs that
+  the non-test code of arango-cypher-py, arango-sparql-py and
+  contextual-data-fabric imports from this package, plus the two private names
+  older arango-cypher-py checkouts import. Removing or renaming one now fails
+  here before a release instead of in a consumer after it.
+
 ## [0.2.10] - 2026-11-23
 
 ### Fixed
