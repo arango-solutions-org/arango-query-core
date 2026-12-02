@@ -25,6 +25,103 @@ and this file must say so explicitly.
   normalized lookup. It is not listed by `all_entity_labels` /
   `all_relationship_types`. Bundles without a `*` key behave as before.
 
+## [0.2.11] - 2026-12-01
+
+### Fixed
+
+- **`arango_query_core.nl.providers._get_default_provider` is back, as a
+  deprecated alias** (#27). 0.2.10 removed it as unused, but arango-cypher-py
+  checkouts from before arango-cypher#113 import it, so `import arango_cypher`
+  failed there. It now warns `DeprecationWarning` and returns
+  `get_llm_provider()`. Unlike the original it does not cache: it reads the
+  environment on each call. It and `_NoopRetriever` may be removed in 0.2.12
+  at the earliest.
+
+### Added
+
+- **A test that every name a consumer imports still imports**
+  (`tests/test_consumer_contract.py`). It pins the 67 module/name pairs that
+  the non-test code of arango-cypher-py, arango-sparql-py and
+  contextual-data-fabric imports from this package, plus the two private names
+  older arango-cypher-py checkouts import. Removing or renaming one now fails
+  here before a release instead of in a consumer after it.
+
+## [0.2.10] - 2026-11-23
+
+### Fixed
+
+- **`owl_turtle`'s Turtle→MappingBundle round-trip recognized every XSD
+  datatype `owl_rdflib`'s rdflib-based importer did except `xsd:float`.**
+  A property declared `xsd:float` round-tripped to our `"string"` simple
+  type instead of `"number"`; the two modules' xsd-to-simple-type tables
+  had drifted independently. They now share one table, so both paths agree
+  on all nine recognized types.
+
+## [0.2.9] - 2026-11-12
+
+### Fixed
+
+- **Grounding finds a name told apart by a short token.** The scorer shared by
+  `LabelIndex` and `PredicateIndex` dropped every token under three
+  characters, so "HP Inc.", "GE Co.", "3M Co.", "AT&T Inc." or the "31" of
+  "Account Name 31" among "Account Name 1" to "200" was never retrieved, even
+  when the question gave the exact stored name. A token under three characters
+  now counts when the question holds it as a whole word, never as a substring
+  ("GE" is not found in "manager"). Before short words are read, possessive and
+  contraction endings are removed ("Media's", "don't"), accented words stay
+  whole ("Société" yields no "t"), a repeated short token counts once ("J&J"),
+  and one- and two-letter English words ("of", "at", "ok") are not counted.
+  Tokens of three or more characters match exactly as before. Retrieval can
+  only gain results; an item that matched before keeps its long-token hits, so
+  its rank changes only against items that now also match a short token.
+
+## [0.2.7] - 2026-11-06
+
+### Added
+
+- **Host extensions** (`arango_query_core.nl.host`). A host whose engine
+  accepts more than the target language can now say so without rewriting
+  the adapter's grammar section. `HostExtensions` declares:
+  - `predicates`: `HostPredicate`, a predicate the host's engine accepts
+    (such as a registered text match), the `Class.property` names it may be
+    used on, what not to write instead, and where the engine refuses it;
+  - `rules`: the host's own limits that are not about one property, one
+    sentence each;
+  - `properties`: `PropertyFact`, per-property facts (`type`, `required`,
+    `orderable`, `description`; names follow `PropertyInfo`).
+
+  `host_prompt_section()` renders them as one section that adds to the
+  grammar and says that everything the grammar forbids stays forbidden.
+  Host prose is collapsed to one line, capped at 600 characters, and has
+  runs of `#` collapsed, so it cannot open a prompt section or carry the
+  `## Examples` cache marker. Names are validated when built. All four
+  names are exported from `arango_query_core.nl`.
+- **`NLQueryEngine.host_extensions`**, `None` by default. The section goes
+  straight after the grammar section, inside the cacheable prefix, before
+  `## Examples`. With `None`, or a declaration that renders nothing, the
+  system prompt is byte-identical to 0.2.6's.
+
+### Fixed
+
+- The engine comment and the `nl.postconditions` docstrings claimed that
+  postcondition prompt sections stay inside the cacheable prefix. They are
+  appended last, so when a `## Examples` section is present they fall after
+  `split_system_for_anthropic_cache`'s split. Comments only; behaviour is
+  unchanged.
+
+## [0.2.8] - 2026-11-09
+
+### Added
+
+- **`NLQueryEngine.generate(context=...)`**, `""` by default. A fact about one
+  request that the answer depends on, such as the date that "this quarter" or
+  "the last 30 days" is counted from. It follows the question in the user
+  message of **every** attempt, repairs included, where `user_hint` reaches the
+  first attempt only. It is cleaned by the host-prose rule (one line, runs of
+  `#` collapsed, at most 600 characters) and never reaches the system prompt,
+  retrieval or `PostconditionContext.question`. Empty, or empty once cleaned,
+  every request is byte-identical to before.
+
 ## [0.2.6] - 2026-10-29
 
 ### Added
