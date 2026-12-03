@@ -154,7 +154,7 @@ def _token_substring_retrieve(
     old ``if hits:`` guard dropped it before ``k`` was ever applied).
     """
     ql = question.lower()
-    q_tokens = {t for t in re.findall(r"[a-z0-9]+", ql) if len(t) >= _SHORT and t not in _STOP}
+    q_tokens = {t for t in re.findall(r"[^\W_]+", ql) if len(t) >= _SHORT and t not in _STOP}
     q_short = _short_words(question)
     scored: list[tuple[int, int, _T]] = []
     for item in items:
@@ -162,7 +162,7 @@ def _token_substring_retrieve(
         best_len = 999
         for lab in get_labels(item):
             labl = lab.lower()
-            lab_tokens = [t for t in re.findall(r"[a-z0-9]+", labl) if len(t) >= _SHORT]
+            lab_tokens = [t for t in re.findall(r"[^\W_]+", labl) if len(t) >= _SHORT and t not in _STOP]
             h = sum(1 for t in lab_tokens if t in ql)
             # A short token ("HP", "3M", the "31" of "Account Name 31") counts
             # only when the question has it as a whole word (:func:`_short_words`).

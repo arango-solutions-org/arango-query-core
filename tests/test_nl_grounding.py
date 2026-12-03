@@ -94,6 +94,23 @@ def test_accented_name_yields_no_short_fragments() -> None:
     assert index.retrieve("What is Société Générale's ARR?") == [entity]
 
 
+def test_stop_word_in_a_label_matches_nothing() -> None:
+    # "the" in a label must not match the "the" of every question.
+    depot = GroundedEntity(id="e1", labels=("The Home Depot",), type="")
+    index = LabelIndex([depot])
+    assert index.retrieve("Who is the CEO of Apple?") == []
+    assert index.retrieve("Who runs Home Depot?") == [depot]
+
+
+def test_accented_name_yields_no_long_ascii_fragment() -> None:
+    # ASCII-wise "Zürich" splits into "z" and "rich"; "rich" must not match
+    # "Richard". The whole name still matches.
+    zurich = GroundedEntity(id="z", labels=("Zürich",), type="")
+    index = LabelIndex([zurich])
+    assert index.retrieve("Who is Richard's manager?") == []
+    assert index.retrieve("Accounts based in Zürich") == [zurich]
+
+
 def test_repeated_short_token_counts_once() -> None:
     # "J&J" holds "j" twice; counted twice it would outrank the label "J".
     # Counted once, the two tie and the shorter label wins.
