@@ -51,8 +51,20 @@ class ScriptedProvider:
         (f"First:\n```sparql\n{GOOD}\n```\nOr:\n```sparql\nASK {{}}\n```", GOOD),
         (f"```sparql\n{GOOD}", GOOD),  # a fence that is never closed
         (GOOD, GOOD),  # no fence at all
+        (f"```sparql {GOOD}```", GOOD),  # one line, tagged
+        (f"```SPARQL {GOOD}```", GOOD),  # one line, tag in capitals
+        (f"```{GOOD}```", GOOD),  # one line, untagged
     ],
-    ids=["prose-around", "untagged", "first-of-two", "unclosed", "bare"],
+    ids=[
+        "prose-around",
+        "untagged",
+        "first-of-two",
+        "unclosed",
+        "bare",
+        "one-line",
+        "one-line-caps",
+        "one-line-untagged",
+    ],
 )
 def test_the_query_is_found_wherever_the_fence_is(response: str, query: str) -> None:
     assert _strip_code_fence(response, "sparql") == query

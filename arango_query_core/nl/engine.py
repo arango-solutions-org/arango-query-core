@@ -315,7 +315,10 @@ def _strip_code_fence(content: str, language: str) -> str:
         return text
     first_newline = text.find("\n")
     if first_newline == -1:
-        return text.strip("`").strip()
+        # One-line fence: "```sparql SELECT …```" — drop the language tag.
+        inner = text.strip("`").strip()
+        parts = inner.split(None, 1)
+        return parts[1] if len(parts) == 2 and language and parts[0].lower() == language.lower() else inner
     body = text[first_newline + 1 :]
     closing = body.rfind("```")
     if closing != -1:
