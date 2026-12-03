@@ -111,6 +111,14 @@ def test_accented_name_yields_no_long_ascii_fragment() -> None:
     assert index.retrieve("Accounts based in Zürich") == [zurich]
 
 
+def test_decomposed_accents_read_like_composed_ones() -> None:
+    # "Zu\u0308rich" is "Zürich" written as "u" + combining diaeresis.
+    zurich = GroundedEntity(id="z", labels=("Zu\u0308rich",), type="")
+    index = LabelIndex([zurich])
+    assert index.retrieve("Who is Richard's manager?") == []
+    assert index.retrieve("Accounts based in Z\u00fcrich") == [zurich]
+
+
 def test_repeated_short_token_counts_once() -> None:
     # "J&J" holds "j" twice; counted twice it would outrank the label "J".
     # Counted once, the two tie and the shorter label wins.

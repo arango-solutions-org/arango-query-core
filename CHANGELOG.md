@@ -35,10 +35,11 @@ and this file must say so explicitly.
 - Entity and predicate grounding ignore stop words in labels ("The Home
   Depot" no longer matches every question containing "the") and tokenize
   accented names whole ("Zürich" no longer yields "rich", which matched
-  "Richard"). Ranking can change; a label made only of stop words no longer
-  matches through its long tokens.
+  "Richard", also when written with a combining accent). Ranking can change:
+  a label word that is a stop word no longer counts as a match by itself.
 - A one-line fenced answer (```` ```sparql SELECT … ``` ````) loses its
-  language tag instead of failing validation and spending a retry.
+  language tag instead of failing validation and spending a retry. Cypher's
+  own `CYPHER 25 …` / `CYPHER runtime=… …` prefix is kept.
 - `mapping_hash` and `mapping_from_wire_dict` read snake_case and camelCase
   keys by one rule: an empty snake_case value beside a filled camelCase one
   now hashes as the camelCase value, as the wire reader already read it.

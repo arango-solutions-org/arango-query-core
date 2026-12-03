@@ -70,6 +70,16 @@ def test_the_query_is_found_wherever_the_fence_is(response: str, query: str) -> 
     assert _strip_code_fence(response, "sparql") == query
 
 
+@pytest.mark.parametrize(
+    "query",
+    ["CYPHER runtime=slotted MATCH (n) RETURN n", "CYPHER 25 MATCH (n) RETURN n"],
+    ids=["option", "version"],
+)
+def test_a_cypher_prefix_in_a_one_line_fence_is_query_text(query: str) -> None:
+    assert _strip_code_fence(f"```{query}```", "cypher") == query
+    assert _strip_code_fence("```cypher MATCH (n) RETURN n```", "cypher") == "MATCH (n) RETURN n"
+
+
 def test_prose_before_the_fence_costs_no_retry() -> None:
     provider = ScriptedProvider(f"Sure! Here you go:\n```sparql\n{GOOD}\n```")
     result = NLQueryEngine(provider=provider, adapter=FakeAdapter()).generate("everything")

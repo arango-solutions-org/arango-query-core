@@ -42,6 +42,7 @@ shared with :class:`LabelIndex` via a single private helper
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeVar
@@ -153,6 +154,8 @@ def _token_substring_retrieve(
     (widening ``k`` alone can never add back a zero-hit item, since the
     old ``if hits:`` guard dropped it before ``k`` was ever applied).
     """
+    # NFC first: a decomposed "Zürich" ("u" + combining mark) would otherwise split at the mark.
+    question = unicodedata.normalize("NFC", question)
     ql = question.lower()
     q_tokens = {t for t in re.findall(r"[^\W_]+", ql) if len(t) >= _SHORT and t not in _STOP}
     q_short = _short_words(question)
@@ -161,6 +164,7 @@ def _token_substring_retrieve(
         hits = 0
         best_len = 999
         for lab in get_labels(item):
+            lab = unicodedata.normalize("NFC", lab)
             labl = lab.lower()
             lab_tokens = [t for t in re.findall(r"[^\W_]+", labl) if len(t) >= _SHORT and t not in _STOP]
             h = sum(1 for t in lab_tokens if t in ql)
