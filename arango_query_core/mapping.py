@@ -240,6 +240,13 @@ class MappingBundle:
     source: MappingSource | None = None
 
 
+def _either_spelling(d: JsonObj, snake: str, camel: str) -> Any:
+    """The snake_case value, else the camelCase one, else ``{}`` — one rule
+    for :func:`mapping_from_wire_dict` and :func:`mapping_hash`, so a dict
+    reads and hashes the same way."""
+    return d.get(snake) or d.get(camel) or {}
+
+
 def mapping_from_wire_dict(
     d: JsonObj,
     *,
@@ -263,8 +270,8 @@ def mapping_from_wire_dict(
     produces the same fingerprint regardless of input spelling.
     """
     return MappingBundle(
-        conceptual_schema=d.get("conceptual_schema") or d.get("conceptualSchema") or {},
-        physical_mapping=d.get("physical_mapping") or d.get("physicalMapping") or {},
+        conceptual_schema=_either_spelling(d, "conceptual_schema", "conceptualSchema"),
+        physical_mapping=_either_spelling(d, "physical_mapping", "physicalMapping"),
         metadata=d.get("metadata", {}),
         source=source,
     )
@@ -299,12 +306,8 @@ def mapping_hash(mapping: MappingBundle | JsonObj | Any) -> str:
         cs = getattr(mapping, "conceptual_schema", None)
         pm = getattr(mapping, "physical_mapping", None)
     elif isinstance(mapping, dict):
-        cs = mapping.get("conceptual_schema")
-        if cs is None:
-            cs = mapping.get("conceptualSchema", {})
-        pm = mapping.get("physical_mapping")
-        if pm is None:
-            pm = mapping.get("physicalMapping", {})
+        cs = _either_spelling(mapping, "conceptual_schema", "conceptualSchema")
+        pm = _either_spelling(mapping, "physical_mapping", "physicalMapping")
     else:
         cs, pm = {}, {}
     raw = {"cs": cs, "pm": pm}

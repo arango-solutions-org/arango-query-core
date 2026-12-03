@@ -16,12 +16,8 @@ from .mapping import (
     mapping_from_wire_dict,
     mapping_hash,
 )
+from .owl_rdflib import parse_owl_with_rdflib  # rdflib is imported on call
 from .owl_turtle import mapping_to_turtle, turtle_to_mapping
-
-try:
-    from .owl_rdflib import parse_owl_with_rdflib
-except ImportError:
-    parse_owl_with_rdflib = None  # type: ignore[assignment]
 
 __all__ = [
     "COLLECTION_NAME_RE",

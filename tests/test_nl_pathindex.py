@@ -220,3 +220,38 @@ def test_module_is_pyoxigraph_free() -> None:
 
     src = inspect.getsource(mod)
     assert not re.search(r"^\s*(import pyoxigraph|from pyoxigraph)", src, re.MULTILINE)
+
+
+def test_siblings_under_a_shared_parent_do_not_share_edges() -> None:
+    # Emp ⊑ Agent and Org ⊑ Agent. "foundedIn" is declared on Org only, so
+    # no path from an Emp anchor reaches Year: siblings are not related.
+    edges = [("foundedIn", "Org", "Year"), ("worksFor", "Emp", "Org")]
+    subclass_of = [("Emp", "Agent"), ("Org", "Agent")]
+    index = ClassPathIndex.from_items(edges, subclass_of)
+
+    assert ClassPath(anchor="Emp", edges=("foundedIn",), target="Year") not in index.shortest_paths(
+        ["Emp"], ["Year"]
+    )
+    # The real two-hop path through Org is still found, and the parent
+    # still sees both children's edges (descendants are related).
+    assert ClassPath(anchor="Emp", edges=("worksFor", "foundedIn"), target="Year") in index.shortest_paths(
+        ["Emp"], ["Year"]
+    )
+    assert ClassPath(anchor="Agent", edges=("foundedIn",), target="Year") in index.shortest_paths(
+        ["Agent"], ["Year"]
+    )
+
+
+def test_relatives_follow_subclass_links_transitively() -> None:
+    # Mgr ⊑ Emp ⊑ Agent: an edge on the grandparent reaches the grandchild,
+    # and one on the grandchild reaches the grandparent.
+    edges = [("memberOf", "Agent", "Dept"), ("manages", "Mgr", "Team")]
+    subclass_of = [("Mgr", "Emp"), ("Emp", "Agent")]
+    index = ClassPathIndex.from_items(edges, subclass_of)
+
+    assert index.shortest_paths(["Mgr"], ["Dept"])[0] == ClassPath(
+        anchor="Mgr", edges=("memberOf",), target="Dept"
+    )
+    assert index.shortest_paths(["Agent"], ["Team"])[0] == ClassPath(
+        anchor="Agent", edges=("manages",), target="Team"
+    )

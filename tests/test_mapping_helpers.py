@@ -206,3 +206,13 @@ class TestMappingHash:
             }
         )
         assert h_stub == h_dict
+
+
+def test_hash_and_wire_read_mixed_spellings_the_same_way() -> None:
+    # An empty snake_case value beside a filled camelCase one: both helpers
+    # take the camelCase value, so hashing the dict and hashing its bundle agree.
+    filled = {"entities": {"Person": {}}}
+    mixed = {"conceptual_schema": {}, "conceptualSchema": filled, "physicalMapping": {}}
+    bundle = mapping_from_wire_dict(mixed)
+    assert bundle.conceptual_schema == filled
+    assert mapping_hash(mixed) == mapping_hash(bundle)

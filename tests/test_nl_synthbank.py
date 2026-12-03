@@ -16,7 +16,6 @@ from arango_query_core.nl.grounding import GroundedPredicate, PredicateIndex
 from arango_query_core.nl.synthbank import (
     RDFS_LABEL_IRI,
     _predicates_of,
-    _sorted_predicates,
 )
 
 PV = "http://example.org/pv#"
@@ -210,9 +209,8 @@ def test_build_two_hop_chains_near_and_far_predicates() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_sorted_predicates_is_iri_ordered() -> None:
+def test_predicates_of_lists_every_predicate() -> None:
     b = _pred("bbb", kind="datatype", domain="C", range_="string", shape="literal")
     a = _pred("aaa", kind="datatype", domain="C", range_="string", shape="literal")
     idx = PredicateIndex([b, a])
-    assert [p.iri for p in _sorted_predicates(idx)] == [a.iri, b.iri]
     assert set(_predicates_of(idx)) == {a, b}

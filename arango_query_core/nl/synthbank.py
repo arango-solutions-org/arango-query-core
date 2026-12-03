@@ -120,12 +120,6 @@ def _predicates_of(index: Any) -> list[GroundedPredicate]:
     return list(getattr(index, "_predicates", []))
 
 
-def _sorted_predicates(index: Any) -> list[GroundedPredicate]:
-    """Deterministic (IRI-sorted) predicate list -- generation order must
-    not depend on the store's own (unordered) query-result iteration."""
-    return sorted(_predicates_of(index), key=lambda p: p.iri)
-
-
 # --------------------------------------------------------------------------
 # Shape 1: lookup -- ``?x rdfs:label "V" . ?x P ?result`` (a direct literal
 # hop off a name-anchored subject). Schema-agnostic gate: any DatatypeProperty

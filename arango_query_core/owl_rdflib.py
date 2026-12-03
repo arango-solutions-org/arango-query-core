@@ -29,7 +29,7 @@ def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
         import rdflib
     except ImportError as e:
         raise ImportError(
-            "rdflib is required for OWL ingestion. Install with: pip install arango-cypher-py[owl]"
+            "rdflib is required for OWL ingestion. Install with: pip install arango-query-core[owl]"
         ) from e
 
     g = rdflib.Graph()

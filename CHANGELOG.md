@@ -25,6 +25,40 @@ and this file must say so explicitly.
   normalized lookup. It is not listed by `all_entity_labels` /
   `all_relationship_types`. Bundles without a `*` key behave as before.
 
+### Fixed
+
+- Path grounding (`ClassPathIndex`) no longer gives a class its siblings'
+  edges. Subclass links were merged into one component, so two classes under
+  a shared parent (or under any common root) shared every edge and the prompt
+  listed paths the schema does not have. A class now shares the edges of its
+  ancestors and descendants only, followed transitively.
+- Entity and predicate grounding fold accents on both sides and ignore stop
+  words in labels. "Zurich" finds `Zürich`, "Nestle" finds `Nestlé`, and
+  "Richard" no longer finds `Zürich` (main cut it into "z" and "rich"),
+  composed or decomposed. "The Home Depot" no longer matches every question
+  containing "the". A label made only of stop words (`WHO`, `The Who`) still
+  matches through those words, as before. Ranking can change: a stop word in
+  a label that has other words no longer counts as a hit.
+- A one-line fenced answer (```` ```sparql SELECT … ``` ````) loses its
+  language tag instead of failing validation and spending a retry. Cypher's
+  own `CYPHER 25 …` / `CYPHER runtime=… …` prefix is kept.
+- `mapping_hash` and `mapping_from_wire_dict` read snake_case and camelCase
+  keys by one rule (snake_case, else camelCase, else `{}`; an empty value
+  falls through). **Some hashes change:** a dict with an empty snake_case
+  value beside a filled camelCase one, an explicit `null` camelCase value,
+  or an empty non-dict snake_case value (`[]`, `""`). A consumer that stores
+  hashes (arango-cypher keeps `mapping_hash` in SQLite for corrections) can
+  miss rows stored under the old hash for such inputs after upgrading.
+- Without rdflib, `parse_owl_with_rdflib` names the right package to install
+  (`arango-query-core[owl]`).
+
+### Changed
+
+- `parse_owl_with_rdflib` is always importable from the package root; the
+  `None` fallback could never be reached, because rdflib is imported on call.
+- The two OpenAI-compatible providers share one `generate`; the unused
+  `synthbank._sorted_predicates` helper is removed. No behaviour change.
+
 ## [0.2.11] - 2026-12-01
 
 ### Fixed

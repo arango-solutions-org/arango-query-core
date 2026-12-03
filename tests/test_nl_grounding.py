@@ -7,6 +7,8 @@ needed) — every case below is directly testable."""
 
 from __future__ import annotations
 
+import pytest
+
 from arango_query_core.nl.grounding import (
     GroundedEntity,
     GroundedPredicate,
@@ -92,6 +94,53 @@ def test_accented_name_yields_no_short_fragments() -> None:
     index = LabelIndex([entity])
     assert index.retrieve("plan t for g n accounts") == []
     assert index.retrieve("What is Société Générale's ARR?") == [entity]
+
+
+def test_stop_word_in_a_label_matches_nothing() -> None:
+    # "the" in a label must not match the "the" of every question.
+    depot = GroundedEntity(id="e1", labels=("The Home Depot",), type="")
+    index = LabelIndex([depot])
+    assert index.retrieve("Who is the CEO of Apple?") == []
+    assert index.retrieve("Who runs Home Depot?") == [depot]
+
+
+def test_accented_name_yields_no_long_ascii_fragment() -> None:
+    # ASCII-wise "Zürich" splits into "z" and "rich"; "rich" must not match
+    # "Richard". The whole name still matches.
+    zurich = GroundedEntity(id="z", labels=("Zürich",), type="")
+    index = LabelIndex([zurich])
+    assert index.retrieve("Who is Richard's manager?") == []
+    assert index.retrieve("Accounts based in Zürich") == [zurich]
+
+
+@pytest.mark.parametrize(
+    ("label", "question"),
+    [
+        ("Zürich", "Accounts based in Zurich"),
+        ("Nestlé", "What is Nestle's revenue?"),
+        ("Société Générale", "Who covers Societe Generale?"),
+    ],
+)
+def test_a_question_without_accents_finds_the_accented_label(label: str, question: str) -> None:
+    entity = GroundedEntity(id="x", labels=(label,), type="")
+    assert LabelIndex([entity]).retrieve(question) == [entity]
+
+
+@pytest.mark.parametrize(
+    ("label", "question"),
+    [("WHO", "What did the WHO publish?"), ("The Who", "Albums by The Who")],
+)
+def test_a_label_made_only_of_stop_words_can_still_match(label: str, question: str) -> None:
+    entity = GroundedEntity(id="x", labels=(label,), type="")
+    assert LabelIndex([entity]).retrieve(question) == [entity]
+
+
+def test_decomposed_accents_read_like_composed_ones() -> None:
+    # "Zu\u0308rich" is "Zürich" written as "u" + combining diaeresis.
+    zurich = GroundedEntity(id="z", labels=("Zu\u0308rich",), type="")
+    index = LabelIndex([zurich])
+    assert index.retrieve("Who is Richard's manager?") == []
+    assert index.retrieve("Accounts based in Z\u00fcrich") == [zurich]
 
 
 def test_repeated_short_token_counts_once() -> None:
