@@ -221,22 +221,9 @@ class ClassPathIndex:
         :data:`_MAX_DEPTH` hops (D-1), honoring the bounded-self-revisit
         rule (D-10 — see module docstring).
 
-        Visited-tracking is on the LITERAL destination class name, not
-        its D-9 component id: two different literal classes merged into
-        the same component by subclass linking (e.g. ``Agent``/
-        ``Manager``) must both remain independently reachable as
-        distinct path steps (``Agent -[hasManager]-> Manager`` is a
-        real, meaningful narrowing hop, not a revisit) — this is exactly
-        the canonical inverse-join shape (D-9 + D-2) seam-8 exists to
-        recover. A component-level visited set would incorrectly refuse
-        this transition the moment ANY member of that component had been
-        touched. The (rare, harmless) side effect is that a path may
-        re-enter a *different* literal class that happens to share a
-        component with an earlier hop (e.g. bouncing back through an
-        inverse edge to a subclass alias of the start); such a path is
-        never wrong, merely non-minimal, and the deterministic
-        ``(length, ...)`` sort in :meth:`shortest_paths` always ranks a
-        genuinely shorter path for the same target ahead of it.
+        Visited-tracking is on the literal class name, so a subclass and its
+        superclass (``Agent -[hasManager]-> Manager``) are distinct steps
+        and a path may pass through both.
         """
         results: list[tuple[tuple[str, ...], str]] = []
         # stack: (node, edges_so_far, visited_classes, self_loop_used)
@@ -290,19 +277,15 @@ class ClassPathIndex:
             return []
 
         target_rank = {t: i for i, t in enumerate(targets)}
-        pool: dict[tuple[str, tuple[str, ...], str], tuple[ClassPath, int]] = {}
+        pool: dict[tuple[str, tuple[str, ...], str], int] = {}
         for anchor in anchor_classes:
             for edges, end_class in self._enumerate_paths(anchor):
                 matched = self._match_target(edges, end_class, targets)
-                if matched is None:
-                    continue
-                key = (anchor, edges, end_class)
-                if key not in pool:
-                    rank = target_rank.get(matched, len(targets))
-                    pool[key] = (ClassPath(anchor=anchor, edges=edges, target=end_class), rank)
+                if matched is not None:
+                    pool.setdefault((anchor, edges, end_class), target_rank.get(matched, len(targets)))
 
-        ranked = sorted(pool.items(), key=lambda kv: (kv[1][0].length, kv[1][1], kv[0]))
-        return [path for _, (path, _) in ranked[:k]]
+        ranked = sorted(pool, key=lambda key: (len(key[1]), pool[key], key))
+        return [ClassPath(anchor=a, edges=e, target=t) for a, e, t in ranked[:k]]
 
     # -- renderer ----------------------------------------------------------
 

@@ -296,7 +296,7 @@ class NLQueryEngine:
 
 
 _FENCED_BLOCK = re.compile(r"```[^\n`]*\n(.*?)```", re.DOTALL)
-_QUERY_OPTION = re.compile(r"\w+=|\d")
+_QUERY_OPTION = re.compile(r"\w+\s*=|\d")
 
 
 def _strip_code_fence(content: str, language: str) -> str:
@@ -319,7 +319,7 @@ def _strip_code_fence(content: str, language: str) -> str:
         # One-line fence: "```sparql SELECT …```" — drop the language tag.
         inner = text.strip("`").strip()
         parts = inner.split(None, 1)
-        tagged = len(parts) == 2 and bool(language) and parts[0].lower() == language.lower()
+        tagged = len(parts) == 2 and parts[0].lower() == language.lower()
         # Cypher's own "CYPHER 25 …" / "CYPHER runtime=… …" prefix is query text, not a tag.
         if tagged and not _QUERY_OPTION.match(parts[1]):
             return parts[1]

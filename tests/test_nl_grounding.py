@@ -7,6 +7,8 @@ needed) — every case below is directly testable."""
 
 from __future__ import annotations
 
+import pytest
+
 from arango_query_core.nl.grounding import (
     GroundedEntity,
     GroundedPredicate,
@@ -109,6 +111,28 @@ def test_accented_name_yields_no_long_ascii_fragment() -> None:
     index = LabelIndex([zurich])
     assert index.retrieve("Who is Richard's manager?") == []
     assert index.retrieve("Accounts based in Zürich") == [zurich]
+
+
+@pytest.mark.parametrize(
+    ("label", "question"),
+    [
+        ("Zürich", "Accounts based in Zurich"),
+        ("Nestlé", "What is Nestle's revenue?"),
+        ("Société Générale", "Who covers Societe Generale?"),
+    ],
+)
+def test_a_question_without_accents_finds_the_accented_label(label: str, question: str) -> None:
+    entity = GroundedEntity(id="x", labels=(label,), type="")
+    assert LabelIndex([entity]).retrieve(question) == [entity]
+
+
+@pytest.mark.parametrize(
+    ("label", "question"),
+    [("WHO", "What did the WHO publish?"), ("The Who", "Albums by The Who")],
+)
+def test_a_label_made_only_of_stop_words_can_still_match(label: str, question: str) -> None:
+    entity = GroundedEntity(id="x", labels=(label,), type="")
+    assert LabelIndex([entity]).retrieve(question) == [entity]
 
 
 def test_decomposed_accents_read_like_composed_ones() -> None:

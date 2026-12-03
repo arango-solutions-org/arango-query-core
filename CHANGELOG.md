@@ -32,17 +32,23 @@ and this file must say so explicitly.
   a shared parent (or under any common root) shared every edge and the prompt
   listed paths the schema does not have. A class now shares the edges of its
   ancestors and descendants only, followed transitively.
-- Entity and predicate grounding ignore stop words in labels ("The Home
-  Depot" no longer matches every question containing "the") and tokenize
-  accented names whole ("Zürich" no longer yields "rich", which matched
-  "Richard", also when written with a combining accent). Ranking can change:
-  a label word that is a stop word no longer counts as a match by itself.
+- Entity and predicate grounding fold accents on both sides and ignore stop
+  words in labels. "Zurich" finds `Zürich`, "Nestle" finds `Nestlé`, and
+  "Richard" no longer finds `Zürich` (main cut it into "z" and "rich"),
+  composed or decomposed. "The Home Depot" no longer matches every question
+  containing "the". A label made only of stop words (`WHO`, `The Who`) still
+  matches through those words, as before. Ranking can change: a stop word in
+  a label that has other words no longer counts as a hit.
 - A one-line fenced answer (```` ```sparql SELECT … ``` ````) loses its
   language tag instead of failing validation and spending a retry. Cypher's
   own `CYPHER 25 …` / `CYPHER runtime=… …` prefix is kept.
 - `mapping_hash` and `mapping_from_wire_dict` read snake_case and camelCase
-  keys by one rule: an empty snake_case value beside a filled camelCase one
-  now hashes as the camelCase value, as the wire reader already read it.
+  keys by one rule (snake_case, else camelCase, else `{}`; an empty value
+  falls through). **Some hashes change:** a dict with an empty snake_case
+  value beside a filled camelCase one, an explicit `null` camelCase value,
+  or an empty non-dict snake_case value (`[]`, `""`). A consumer that stores
+  hashes (arango-cypher keeps `mapping_hash` in SQLite for corrections) can
+  miss rows stored under the old hash for such inputs after upgrading.
 - Without rdflib, `parse_owl_with_rdflib` names the right package to install
   (`arango-query-core[owl]`).
 

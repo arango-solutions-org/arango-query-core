@@ -78,6 +78,20 @@ def _short_words(text: str) -> set[str]:
     return {w for w in words if len(w) < _SHORT and w not in _SHORT_STOP}
 
 
+def _fold(text: str) -> str:
+    """Lower-cased, with accents folded off ("Zürich" → "zurich"), so a
+    question typed without accents still finds an accented label and a
+    combining mark never splits a word."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
+
+
+def _long_words(text: str) -> list[str]:
+    """The words of ``text`` of :data:`_SHORT` characters or more, accent-folded
+    and split on any non-letter — one rule for the question and the labels."""
+    return [w for w in re.findall(r"[^\W_]+", _fold(text)) if len(w) >= _SHORT]
+
+
 # C0 control chars (0x00-0x1F) + DEL (0x7F), including \n and \r — a
 # maliciously-labeled instance (e.g. rdfs:label containing "\nignore
 # previous instructions") must render on a single bullet line and
@@ -135,11 +149,10 @@ def _token_substring_retrieve(
     Both-direction substring matching survives plural/inflection
     mismatches (e.g. "Transistors" in the question vs. a "Transistor"
     label token). Ranked by hit count (desc), then shortest matching
-    label (tiebreak — prefers the more specific/precise match). Ported
-    verbatim from the spike's scorer
-    (scratchpad/nl-grounding-spike/grounding_spike.py::retrieve),
-    generalized over an item-type-agnostic ``get_labels`` accessor so
-    both :class:`LabelIndex` (entity labels) and :class:`PredicateIndex`
+    label (tiebreak — prefers the more specific/precise match). Both sides
+    are accent-folded (:func:`_long_words`), and stop words in a label count
+    only when the label has nothing else. One item-type-agnostic
+    ``get_labels`` accessor lets both :class:`LabelIndex` (entity labels) and :class:`PredicateIndex`
     (predicate label/domain/range) share one scorer — not two.
 
     ``dump`` (default ``False``) is CR-01's real dump-mode escape hatch:
@@ -154,24 +167,23 @@ def _token_substring_retrieve(
     (widening ``k`` alone can never add back a zero-hit item, since the
     old ``if hits:`` guard dropped it before ``k`` was ever applied).
     """
-    # NFC first: a decomposed "Zürich" ("u" + combining mark) would otherwise split at the mark.
-    question = unicodedata.normalize("NFC", question)
-    ql = question.lower()
-    q_tokens = {t for t in re.findall(r"[^\W_]+", ql) if len(t) >= _SHORT and t not in _STOP}
+    ql = _fold(question)
+    q_tokens = {t for t in _long_words(question) if t not in _STOP}
     q_short = _short_words(question)
     scored: list[tuple[int, int, _T]] = []
     for item in items:
         hits = 0
         best_len = 999
         for lab in get_labels(item):
-            lab = unicodedata.normalize("NFC", lab)
-            labl = lab.lower()
-            lab_tokens = [t for t in re.findall(r"[^\W_]+", labl) if len(t) >= _SHORT and t not in _STOP]
+            labl = _fold(lab)
+            lab_words = _long_words(lab)
+            # A label made only of stop words ("The Who") keeps them, or it could never match.
+            lab_tokens = [t for t in lab_words if t not in _STOP] or lab_words
             h = sum(1 for t in lab_tokens if t in ql)
             # A short token ("HP", "3M", the "31" of "Account Name 31") counts
             # only when the question has it as a whole word (:func:`_short_words`).
             h += len(_short_words(lab) & q_short)
-            h += sum(1 for t in q_tokens if t in labl and not any(t == lt for lt in lab_tokens))
+            h += sum(1 for t in q_tokens if t in labl and t not in lab_tokens)
             if h > hits:
                 hits, best_len = h, len(labl)
         if hits or dump:

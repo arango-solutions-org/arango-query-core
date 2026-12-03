@@ -72,8 +72,12 @@ def test_the_query_is_found_wherever_the_fence_is(response: str, query: str) -> 
 
 @pytest.mark.parametrize(
     "query",
-    ["CYPHER runtime=slotted MATCH (n) RETURN n", "CYPHER 25 MATCH (n) RETURN n"],
-    ids=["option", "version"],
+    [
+        "CYPHER runtime=slotted MATCH (n) RETURN n",
+        "CYPHER runtime = slotted MATCH (n) RETURN n",
+        "CYPHER 25 MATCH (n) RETURN n",
+    ],
+    ids=["option", "spaced-option", "version"],
 )
 def test_a_cypher_prefix_in_a_one_line_fence_is_query_text(query: str) -> None:
     assert _strip_code_fence(f"```{query}```", "cypher") == query
