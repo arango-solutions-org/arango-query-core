@@ -36,9 +36,9 @@ Graph build (mechanical, TBox-only, D-9/D-2/D-10):
   ``range -[pred^-1]-> domain`` (D-2 — required for cases like the
   ck25-12-shaped "anchor on the range side, target on the domain
   side" navigation).
-- ``rdfs:subClassOf`` pairs are unioned into connected components (D-9):
-  a subclass and its ancestors/descendants share ONE effective edge
-  set, so a predicate declared with ``domain: Employee`` is reachable
+- ``rdfs:subClassOf`` is followed transitively both ways (D-9): a class
+  shares the edges of its ancestors and its descendants (never its
+  siblings'), so a predicate declared with ``domain: Employee`` is reachable
   from an ``Agent``-typed anchor and vice versa — without this, the
   canonical inverse-join case (``Employee ⊑ Agent``, ``memberOf``
   domain=``Agent``, ``hasManager`` domain=``Employee``) is unreachable
@@ -179,35 +179,30 @@ class ClassPathIndex:
             if sup:
                 all_classes.add(sup)
 
-        # Union-find over the subclass graph (D-9): a subclass and its
-        # ancestors/descendants form ONE connected component that shares
-        # every member's own edge set — the mechanical fix for the
-        # canonical "domain declared on the subclass, anchor resolved as
-        # the superclass" (or vice versa) miss (Pitfall 2).
-        parent: dict[str, str] = {c: c for c in all_classes}
-
-        def find(x: str) -> str:
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        def union(a: str, b: str) -> None:
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[ra] = rb
-
+        # D-9: a class shares the edges of its ancestors and descendants —
+        # the fix for "domain declared on the subclass, anchor resolved as
+        # the superclass" (or vice versa). Siblings under a shared parent are
+        # NOT related: merging them would invent paths the schema lacks.
+        up: dict[str, set[str]] = defaultdict(set)
+        down: dict[str, set[str]] = defaultdict(set)
         for sub, sup in self._subclass_of:
             if sub and sup:
-                union(sub, sup)
+                up[sub].add(sup)
+                down[sup].add(sub)
 
-        components: dict[str, set[str]] = defaultdict(set)
-        for c in all_classes:
-            components[find(c)].add(c)
+        def closure(start: str, step: dict[str, set[str]]) -> set[str]:
+            seen: set[str] = set()
+            stack = [start]
+            while stack:
+                for nxt in step.get(stack.pop(), ()):
+                    if nxt not in seen:
+                        seen.add(nxt)
+                        stack.append(nxt)
+            return seen
 
         effective: dict[str, list[tuple[str, str]]] = {}
         for c in all_classes:
-            comp = components[find(c)]
+            comp = {c} | closure(c, up) | closure(c, down)
             seen: set[tuple[str, str]] = set()
             merged: list[tuple[str, str]] = []
             for member in sorted(comp):  # deterministic merge order
@@ -295,7 +290,7 @@ class ClassPathIndex:
             return []
 
         target_rank = {t: i for i, t in enumerate(targets)}
-        pool: dict[tuple[str, tuple[str, ...], str], ClassPath] = {}
+        pool: dict[tuple[str, tuple[str, ...], str], tuple[ClassPath, int]] = {}
         for anchor in anchor_classes:
             for edges, end_class in self._enumerate_paths(anchor):
                 matched = self._match_target(edges, end_class, targets)
@@ -303,15 +298,11 @@ class ClassPathIndex:
                     continue
                 key = (anchor, edges, end_class)
                 if key not in pool:
-                    pool[key] = ClassPath(anchor=anchor, edges=edges, target=end_class)
+                    rank = target_rank.get(matched, len(targets))
+                    pool[key] = (ClassPath(anchor=anchor, edges=edges, target=end_class), rank)
 
-        def sort_key(p: ClassPath) -> tuple[int, int, tuple[str, tuple[str, ...], str]]:
-            matched = self._match_target(p.edges, p.target, targets)
-            rank = target_rank.get(matched, len(targets)) if matched is not None else len(targets)
-            return (p.length, rank, (p.anchor, p.edges, p.target))
-
-        ranked = sorted(pool.values(), key=sort_key)
-        return ranked[:k]
+        ranked = sorted(pool.items(), key=lambda kv: (kv[1][0].length, kv[1][1], kv[0]))
+        return [path for _, (path, _) in ranked[:k]]
 
     # -- renderer ----------------------------------------------------------
 
