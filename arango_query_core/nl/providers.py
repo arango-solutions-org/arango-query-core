@@ -97,6 +97,9 @@ class _BaseChatProvider:
             "cached_tokens": cached,
         }
 
+    def generate(self, system: str, user: str) -> tuple[str, dict[str, int]]:
+        return self._chat(system, user)
+
 
 class OpenAIProvider(_BaseChatProvider):
     """OpenAI-compatible chat completion provider.
@@ -124,9 +127,6 @@ class OpenAIProvider(_BaseChatProvider):
             timeout=timeout,
         )
 
-    def generate(self, system: str, user: str) -> tuple[str, dict[str, int]]:
-        return self._chat(system, user)
-
 
 class OpenRouterProvider(_BaseChatProvider):
     """OpenRouter-compatible chat completion provider.
@@ -151,9 +151,6 @@ class OpenRouterProvider(_BaseChatProvider):
             temperature=temperature,
             timeout=timeout,
         )
-
-    def generate(self, system: str, user: str) -> tuple[str, dict[str, int]]:
-        return self._chat(system, user)
 
 
 _ANTHROPIC_CACHE_BREAKPOINT = "## Examples"
