@@ -250,6 +250,20 @@ class AnthropicProvider:
     The OpenAI ``prompt_tokens`` semantics include cached tokens; we
     follow the same convention here so dashboards and the eval gate
     don't need provider-specific arithmetic.
+
+    Newer models change what a request may carry, so three settings are
+    optional:
+
+      - ``temperature=None`` sends no temperature. Claude Sonnet 5 and later,
+        and Opus 4.7 and later, reject any non-default temperature, so
+        ``temperature=0.0`` (the default here) makes every request to them fail.
+      - ``thinking`` is sent as the request's ``thinking`` object, unchanged.
+        Claude Sonnet 5.5 thinks before answering unless sent
+        ``{"type": "between_tools"}``; ``{"type": "disabled"}`` is rejected.
+      - ``effort`` is sent as ``output_config.effort`` (``low`` .. ``max``).
+
+    Leaving all three at their defaults sends exactly the request earlier
+    versions sent.
     """
 
     def __init__(
@@ -258,9 +272,11 @@ class AnthropicProvider:
         api_key: str | None = None,
         base_url: str | None = None,
         model: str | None = None,
-        temperature: float = 0.0,
+        temperature: float | None = 0.0,
         max_tokens: int = 4096,
         timeout: int = 30,
+        thinking: dict[str, Any] | None = None,
+        effort: str | None = None,
     ) -> None:
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
         self.base_url = (
@@ -273,6 +289,8 @@ class AnthropicProvider:
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.timeout = timeout
+        self.thinking = thinking
+        self.effort = effort
 
     def build_system_blocks(self, system: str) -> list[dict[str, Any]]:
         """Return Anthropic `system=[...]` blocks with cache_control markers."""
@@ -302,8 +320,13 @@ class AnthropicProvider:
             "max_tokens": self.max_tokens,
             "system": self.build_system_blocks(system),
             "messages": [{"role": "user", "content": user}],
-            "temperature": self.temperature,
         }
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
+        if self.thinking is not None:
+            body["thinking"] = self.thinking
+        if self.effort is not None:
+            body["output_config"] = {"effort": self.effort}
         resp = requests.post(
             f"{self.base_url}/messages",
             headers=headers,
