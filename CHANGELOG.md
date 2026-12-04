@@ -6,6 +6,25 @@ exact versions (contextual-data-fabric CC-9) and re-run their golden /
 eval suites on every bump — pre-1.0, **minor** bumps may break the API
 and this file must say so explicitly.
 
+## [Unreleased]
+
+### Added
+
+- **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
+  cannot answer from the schema shown (#12).** Off by default: prompts are
+  byte-identical and behaviour is unchanged; `NLResult` gains one field,
+  `declined`, which is always False unless enabled. When enabled, the system
+  prompt gains a `## Declining` section (`engine.DECLINE_PROMPT_SECTION`, after
+  the host section, inside the cacheable prefix): reply with a fenced block
+  tagged `decline` holding one sentence that says why. A reply whose first
+  fenced block carries that tag (any case) ends the call at once, on the first
+  attempt or a retry, before validation and ahead of any soft-postcondition
+  fallback: `ok=False`, `declined=True`, the reason in `error` (one line, as
+  host prose is cleaned), tokens counted as usual. Repair prompts read "Return
+  a corrected query, or decline if the question cannot be answered from this
+  schema." The word "decline" in prose or inside a query block is not a
+  decline. Callers can now tell a principled refusal from a failed translation.
+
 ## [0.2.12] - 2026-12-04
 
 ### Added
