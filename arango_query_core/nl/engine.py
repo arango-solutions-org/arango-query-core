@@ -65,6 +65,10 @@ class NLResult:
     postcondition: PostconditionViolation | None = None
     provider_errors: int = 0
     """Provider calls that raised and were retried (``retry_provider_errors``)."""
+    declined: bool = False
+    """The model declined the question (``allow_decline``): ``ok`` is False,
+    ``error`` holds the model's reason, and ``validation``, ``postcondition`` and
+    ``guardrail`` are None. Always False when declining is not enabled."""
 
 
 @dataclass
@@ -114,6 +118,14 @@ class NLQueryEngine:
     rendered straight after the grammar section, inside the cacheable prefix.
     ``None`` or a declaration that renders nothing leaves the system prompt
     byte-identical."""
+    allow_decline: bool = False
+    """When True, the model may decline a question it cannot answer from the
+    schema shown: the system prompt gains :data:`DECLINE_PROMPT_SECTION` (after
+    the host section, inside the cacheable prefix), repair prompts allow a
+    decline, and a reply whose first fenced block is tagged ``decline`` ends the
+    call at once — no validation, no retry — with :attr:`NLResult.declined`
+    True. False (the default) leaves prompts byte-identical and behaviour
+    unchanged; :attr:`NLResult.declined` is then always False."""
 
     def generate(
         self,
@@ -167,7 +179,7 @@ class NLQueryEngine:
                     f"Your previous {self.adapter.language} query was rejected:\n"
                     f"```{self.adapter.language}\n{candidate}\n```\n"
                     f"Problem: {hint}\n"
-                    f"Return a corrected query only."
+                    + (_DECLINE_REPAIR_LINE if self.allow_decline else "Return a corrected query only.")
                 )
             if attempt > 0:
                 result.retries = attempt
@@ -188,6 +200,15 @@ class NLQueryEngine:
                 continue
             for key in _USAGE_KEYS:
                 setattr(result, key, getattr(result, key) + int(usage.get(key, 0) or 0))
+            if self.allow_decline:
+                reason = _decline_reason(content)
+                if reason is not None:
+                    # A principled "no" is final: honoured on a retry too, ahead
+                    # of any soft-objection fallback, and never sent for repair.
+                    result.declined = True
+                    result.error = reason
+                    result.validation = result.postcondition = None
+                    return result
             candidate = self._normalize(_strip_code_fence(content, self.adapter.language))
             failure = self.adapter.validate(candidate)
             result.validation = failure
@@ -264,6 +285,8 @@ class NLQueryEngine:
         # Static per engine, so it sits with the grammar, before the ``## Examples``
         # cache boundary. ``""`` when nothing is declared, and the join drops it.
         sections.append(host_prompt_section(self.host_extensions))
+        if self.allow_decline:
+            sections.append(DECLINE_PROMPT_SECTION)
         index = self.adapter.few_shot_index()
         if index is not None:
             examples = index.format_prompt_section(
@@ -297,6 +320,46 @@ class NLQueryEngine:
 
 _FENCED_BLOCK = re.compile(r"```[^\n`]*\n(.*?)```", re.DOTALL)
 _QUERY_OPTION = re.compile(r"\w+\s*=|\d")
+_FENCE_OPEN = re.compile(r"```([^\n`]*)\n")
+
+DECLINE_TAG = "decline"
+"""Info-string of the fenced block a model replies with to decline (``allow_decline``)."""
+
+DECLINE_PROMPT_SECTION = (
+    "## Declining\n"
+    "If the question cannot be answered from the schema shown, do not write a query. "
+    f"Reply with a fenced block tagged `{DECLINE_TAG}` holding one sentence that says why:\n"
+    f"```{DECLINE_TAG}\n<why this question cannot be answered from this schema>\n```"
+)
+"""Output-format rule added to the system prompt when ``allow_decline`` is True."""
+
+_DECLINE_REPAIR_LINE = (
+    "Return a corrected query, or decline if the question cannot be answered from this schema."
+)
+_DECLINE_NO_REASON = "the model declined the question without giving a reason"
+
+
+def _decline_reason(content: str) -> str | None:
+    """The model's reason if *content* is a decline, else None.
+
+    Only a fenced block counts, and only when it is the response's **first**
+    fenced block — the same block :func:`_strip_code_fence` would take as the
+    query — with the info-string ``decline`` (any case). The word "decline" in
+    prose or inside a query block is not a decline. The opening fence may sit
+    anywhere in the response, but the tag must end its line. A fence that is
+    opened and never closed still counts (looser than query extraction, which
+    takes an unclosed fence only at the start). The reason is reduced to one
+    line by :mod:`.host`'s rule, which drops ASCII control characters only, and
+    capped at 600 characters; an empty block gets a generic reason.
+    """
+    opening = _FENCE_OPEN.search(content)
+    if opening is None or opening.group(1).strip().lower() != DECLINE_TAG:
+        return None
+    body = content[opening.end() :]
+    closing = body.find("```")
+    if closing != -1:
+        body = body[:closing]
+    return _clean(body) or _DECLINE_NO_REASON
 
 
 def _strip_code_fence(content: str, language: str) -> str:
