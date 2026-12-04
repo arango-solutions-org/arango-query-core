@@ -6,6 +6,18 @@ exact versions (contextual-data-fabric CC-9) and re-run their golden /
 eval suites on every bump — pre-1.0, **minor** bumps may break the API
 and this file must say so explicitly.
 
+## [Unreleased]
+
+### Added
+
+- `AnthropicProvider` takes `thinking` (sent as the request's `thinking` object) and
+  `effort` (sent as `output_config.effort`), and `temperature=None` sends no
+  temperature. Claude Sonnet 5 and later, and Opus 4.7 and later, reject any
+  non-default temperature, so with the default `temperature=0.0` every request to
+  them failed; Claude Sonnet 5.5 also thinks before answering unless sent
+  `thinking={"type": "between_tools"}`. The defaults are unchanged and send the same
+  request as before.
+
 ## [0.2.12] - 2026-12-04
 
 ### Added
