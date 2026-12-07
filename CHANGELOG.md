@@ -10,6 +10,13 @@ and this file must say so explicitly.
 
 ### Added
 
+- `NLQueryEngine.generate(should_continue=...)`: a callable asked before each attempt
+  after the first, with that attempt's number. When it returns False the loop makes no
+  further provider call and ends as a spent retry budget ends: the first valid
+  candidate that drew only a soft objection is returned with it, otherwise the last
+  failure, and the new `NLResult.stopped_early` is True. A caller under a deadline
+  can now stop repair rounds without raising from its provider, which unwound past
+  the soft fallback (#28). `None`, the default, leaves the loop unchanged.
 - `AnthropicProvider` takes `thinking` (sent as the request's `thinking` object) and
   `effort` (sent as `output_config.effort`), and `temperature=None` sends no
   temperature. Claude Sonnet 5 and later, and Opus 4.7 and later, reject any
