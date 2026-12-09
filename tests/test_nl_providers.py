@@ -76,3 +76,67 @@ def test_cache_split_without_boundary_caches_everything() -> None:
 def test_cache_split_empty_system() -> None:
     blocks = split_system_for_anthropic_cache("")
     assert blocks == [{"type": "text", "text": "", "cache_control": {"type": "ephemeral"}}]
+
+
+# ── what AnthropicProvider sends ───────────────────────────────────────────
+
+
+class _FakeResponse:
+    def raise_for_status(self) -> None:
+        pass
+
+    def json(self) -> dict:
+        return {
+            "content": [
+                {"type": "thinking", "thinking": ""},
+                {"type": "text", "text": "SELECT 1"},
+            ],
+            "usage": {"input_tokens": 10, "output_tokens": 3},
+        }
+
+
+def _sent_body(monkeypatch: pytest.MonkeyPatch, provider: AnthropicProvider) -> dict:
+    import requests
+
+    sent: dict = {}
+
+    def fake_post(url: str, *, headers: dict, json: dict, timeout: int) -> _FakeResponse:
+        sent.update(json)
+        return _FakeResponse()
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    text, _usage = provider.generate("system", "question")
+    assert text == "SELECT 1", "only text blocks are read, never thinking blocks"
+    return sent
+
+
+def test_anthropic_defaults_send_the_same_request_as_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _sent_body(monkeypatch, AnthropicProvider(api_key="k", model="m"))
+    assert body["temperature"] == 0.0
+    assert "thinking" not in body
+    assert "output_config" not in body
+
+
+def test_anthropic_temperature_none_sends_no_temperature(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _sent_body(monkeypatch, AnthropicProvider(api_key="k", model="m", temperature=None))
+    assert "temperature" not in body
+
+
+def test_anthropic_thinking_and_effort_are_sent_as_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = AnthropicProvider(
+        api_key="k",
+        model="claude-sonnet-5-5",
+        temperature=None,
+        thinking={"type": "between_tools"},
+        effort="high",
+    )
+    body = _sent_body(monkeypatch, provider)
+    assert body["thinking"] == {"type": "between_tools"}
+    assert body["output_config"] == {"effort": "high"}
+    assert "temperature" not in body

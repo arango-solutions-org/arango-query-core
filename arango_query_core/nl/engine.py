@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -69,6 +69,10 @@ class NLResult:
     """The model declined the question (``allow_decline``): ``ok`` is False,
     ``error`` holds the model's reason, and ``validation``, ``postcondition`` and
     ``guardrail`` are None. Always False when declining is not enabled."""
+    stopped_early: bool = False
+    """The caller's ``should_continue`` stopped the loop before a repair round.
+    The result is otherwise what a spent retry budget gives: the soft fallback
+    if there is one, else the last failure. False when the loop was not stopped."""
 
 
 @dataclass
@@ -134,6 +138,7 @@ class NLQueryEngine:
         schema_context: str = "",
         user_hint: str = "",
         context: str = "",
+        should_continue: Callable[[int], bool] | None = None,
     ) -> NLResult:
         """Generate a query for *question*.
 
@@ -151,6 +156,15 @@ class NLQueryEngine:
         or :attr:`PostconditionContext.question`, so a check that reads the
         asker's words never reads it. The engine gives it no meaning. Empty, or
         empty once cleaned, means a byte-identical request.
+
+        *should_continue*, when given, is called before each attempt after the
+        first, with that attempt's number (1 for the first repair), and never
+        before the first. If it returns False, no further provider call is made
+        and the call ends as a spent retry budget ends: the first valid candidate
+        that drew only a soft objection is returned with it, otherwise the last
+        failure, and :attr:`NLResult.stopped_early` is True. The engine keeps no
+        clock: a caller under a deadline decides from its own. An exception it
+        raises propagates. ``None`` (the default) leaves the loop unchanged.
         """
         result = NLResult()
         system = self._system_prompt(question, schema_context)
@@ -164,8 +178,12 @@ class NLQueryEngine:
         # First valid candidate whose only objection was soft: what the call
         # returns if the budget runs out without a clean candidate.
         fallback: tuple[str, ValidationResult, PostconditionViolation] | None = None
+        clean = False
 
         for attempt in range(self.max_retries + 1):
+            if attempt > 0 and should_continue is not None and not should_continue(attempt):
+                result.stopped_early = True
+                break
             if attempt > 0 and failure is not None:
                 # A postcondition rejection carries its own correction text;
                 # otherwise fall back to the adapter's syntactic repair hint.
@@ -229,18 +247,20 @@ class NLQueryEngine:
             )
             result.postcondition = violation
             if violation is None:
+                clean = True
                 break
             # Soft only if no check objected as hard (run_postconditions
             # returns a hard violation ahead of any soft one).
             if violation.soft and fallback is None:
                 fallback = (candidate, failure, violation)
-        else:
-            # Budget spent without a clean candidate. If one drew only a soft
-            # objection, return it — with the objection on the result — rather
-            # than refuse a query that may well be right.
-            if fallback is not None:
-                candidate, result.validation, result.postcondition = fallback
-                failure, violation = result.validation, None
+
+        if not clean and fallback is not None:
+            # Budget spent, or the caller stopped the loop, without a clean
+            # candidate. If one drew only a soft objection, return it — with the
+            # objection on the result — rather than refuse a query that may well
+            # be right.
+            candidate, result.validation, result.postcondition = fallback
+            failure, violation = result.validation, None
 
         if failure is None and last_provider_error is not None:
             # Every attempt raised: nothing to report but the failure itself.
