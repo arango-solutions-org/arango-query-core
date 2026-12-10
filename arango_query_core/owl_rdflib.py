@@ -81,8 +81,8 @@ def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
         relationships.append(
             {
                 "type": rel_name,
-                "fromEntity": _local_name(domain) if domain else "Any",
-                "toEntity": _local_name(range_) if range_ else "Any",
+                "fromEntity": _endpoint_value(g, domain, OWL),
+                "toEntity": _endpoint_value(g, range_, OWL),
                 "properties": [],
             }
         )
@@ -127,9 +127,9 @@ def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
             domain = g.value(prop, RDFS.domain)
             range_ = g.value(prop, RDFS.range)
             if domain:
-                pm_entry["domain"] = _local_name(domain)
+                pm_entry["domain"] = _endpoint_value(g, domain, OWL)
             if range_:
-                pm_entry["range"] = _local_name(range_)
+                pm_entry["range"] = _endpoint_value(g, range_, OWL)
             physical_rels[rel_name] = pm_entry
 
     return MappingBundle(
@@ -160,6 +160,16 @@ def _domain_names(g: Any, domain: Any, owl: Any) -> list[str]:
         members = g.value(domain, owl.unionOf)
         return [_local_name(m) for m in Collection(g, members)] if members is not None else []
     return [_local_name(domain)]
+
+
+def _endpoint_value(g: Any, node: Any, owl: Any) -> str | list[str]:
+    """Object-property domain/range as a single class name, a union list, or ``"Any"``."""
+    if node is None:
+        return "Any"
+    names = _domain_names(g, node, owl)
+    if not names:
+        return "Any"
+    return names[0] if len(names) == 1 else names
 
 
 def _local_name(uri: Any) -> str:

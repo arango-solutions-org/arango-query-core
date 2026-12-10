@@ -252,3 +252,187 @@ def test_a_property_declared_once_per_domain_reaches_each(simple_bundle: Mapping
     simple_bundle.conceptual_schema["entities"][1]["properties"].append({"name": "name", "type": "string"})
     back = turtle_to_mapping(mapping_to_turtle(simple_bundle))
     assert "name" in _props(back, "Person") and "name" in _props(back, "Movie")
+
+
+def test_union_relationship_endpoints_emit_valid_turtle_and_roundtrip_both_readers() -> None:
+    """C-1: union fromEntity/toEntity write owl:unionOf, parse with rdflib, and round-trip."""
+    rdflib = pytest.importorskip("rdflib")
+    from arango_query_core.owl_rdflib import parse_owl_with_rdflib
+
+    bundle = MappingBundle(
+        conceptual_schema={
+            "entities": [{"name": "Post"}, {"name": "Comment"}, {"name": "Person"}, {"name": "Org"}],
+            "relationships": [
+                {
+                    "type": "HAS_CREATOR",
+                    "fromEntity": ["Post", "Comment"],
+                    "toEntity": ["Person", "Org"],
+                    "properties": [],
+                }
+            ],
+        },
+        physical_mapping={
+            "entities": {
+                "Post": {"style": "COLLECTION", "collectionName": "post"},
+                "Comment": {"style": "COLLECTION", "collectionName": "comment"},
+                "Person": {"style": "COLLECTION", "collectionName": "person"},
+                "Org": {"style": "COLLECTION", "collectionName": "org"},
+            },
+            "relationships": {
+                "HAS_CREATOR": {"style": "DEDICATED_COLLECTION", "edgeCollectionName": "has_creator"}
+            },
+        },
+        metadata={},
+    )
+    ttl = mapping_to_turtle(bundle)
+    assert "owl:unionOf ( :Post :Comment )" in ttl
+    assert "owl:unionOf ( :Person :Org )" in ttl
+
+    # Output must parse cleanly as standards-compliant Turtle via rdflib.
+    g = rdflib.Graph()
+    g.parse(data=ttl, format="turtle")
+
+    for parsed in (turtle_to_mapping(ttl), parse_owl_with_rdflib(ttl)):
+        (rel,) = parsed.conceptual_schema["relationships"]
+        assert rel["type"] == "HAS_CREATOR"
+        assert rel["fromEntity"] == ["Post", "Comment"]
+        assert rel["toEntity"] == ["Person", "Org"]
+
+    rdflib_parsed = parse_owl_with_rdflib(ttl)
+    pm_rel = rdflib_parsed.physical_mapping["relationships"]["HAS_CREATOR"]
+    assert pm_rel["domain"] == ["Post", "Comment"]
+    assert pm_rel["range"] == ["Person", "Org"]
+
+
+def test_label_style_optional_labels_field_roundtrips() -> None:
+    """#20: LABEL entities preserve optional labelsField and omit it when absent."""
+    bundle = MappingBundle(
+        conceptual_schema={"entities": [{"name": "User"}, {"name": "Tag"}], "relationships": []},
+        physical_mapping={
+            "entities": {
+                "User": {
+                    "style": "LABEL",
+                    "collectionName": "vertices",
+                    "typeField": "type",
+                    "typeValue": "User",
+                    "labelsField": "labels",
+                },
+                "Tag": {
+                    "style": "LABEL",
+                    "collectionName": "vertices",
+                    "typeField": "type",
+                    "typeValue": "Tag",
+                },
+            },
+            "relationships": {},
+        },
+        metadata={},
+    )
+    ttl = mapping_to_turtle(bundle)
+    assert ':User phys:labelsField "labels" .' in ttl
+    assert ":Tag phys:labelsField" not in ttl
+    back = turtle_to_mapping(ttl)
+    assert back.physical_mapping["entities"]["User"]["labelsField"] == "labels"
+    assert "labelsField" not in back.physical_mapping["entities"]["Tag"]
+
+
+def test_writer_escapes_literals_and_validates_local_names() -> None:
+    """C-1: quotes/backslashes in literals escape cleanly; invalid names raise INVALID_MAPPING."""
+    from arango_query_core.errors import CoreError
+
+    rdflib = pytest.importorskip("rdflib")
+
+    escaped_bundle = MappingBundle(
+        conceptual_schema={"entities": [{"name": "Item"}], "relationships": []},
+        physical_mapping={
+            "entities": {
+                "Item": {
+                    "style": "LABEL",
+                    "collectionName": "items",
+                    "typeField": "type",
+                    "typeValue": 'A "quoted" \\ value',
+                }
+            },
+            "relationships": {},
+        },
+        metadata={},
+    )
+    ttl = mapping_to_turtle(escaped_bundle)
+    rdflib.Graph().parse(data=ttl, format="turtle")
+    back = turtle_to_mapping(ttl)
+    assert back.physical_mapping["entities"]["Item"]["typeValue"] == 'A "quoted" \\ value'
+
+    bad_bundle = MappingBundle(
+        conceptual_schema={"entities": [{"name": "Fin-Metric"}], "relationships": []},
+        physical_mapping={"entities": {"Fin-Metric": {"style": "COLLECTION", "collectionName": "fm"}}},
+        metadata={},
+    )
+    with pytest.raises(CoreError) as exc:
+        mapping_to_turtle(bad_bundle)
+    assert exc.value.code == "INVALID_MAPPING"
+
+
+def test_xsd_parity_between_line_reader_and_rdflib() -> None:
+    """C-9: both OWL readers map every supported XSD datatype identically."""
+    pytest.importorskip("rdflib")
+    from arango_query_core.owl_rdflib import parse_owl_with_rdflib
+
+    ttl = """\
+@prefix : <http://arangodb.com/schema/hybrid#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix phys: <http://arangodb.com/schema/physical#> .
+
+:Metric a owl:Class .
+:Metric phys:collectionName "metrics" .
+:s a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:string .
+:i a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:integer .
+:i32 a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:int .
+:dec a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:decimal .
+:dbl a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:double .
+:flt a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:float .
+:flag a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:boolean .
+:day a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:date .
+:ts a owl:DatatypeProperty ;
+  rdfs:domain :Metric ;
+  rdfs:range xsd:dateTime .
+"""
+    line_types = {
+        p["name"]: p["type"] for p in turtle_to_mapping(ttl).conceptual_schema["entities"][0]["properties"]
+    }
+    rdf_types = {
+        p["name"]: p["type"]
+        for p in parse_owl_with_rdflib(ttl).conceptual_schema["entities"][0]["properties"]
+    }
+    assert (
+        line_types
+        == rdf_types
+        == {
+            "s": "string",
+            "i": "integer",
+            "i32": "integer",
+            "dec": "number",
+            "dbl": "number",
+            "flt": "number",
+            "flag": "boolean",
+            "day": "date",
+            "ts": "datetime",
+        }
+    )

@@ -188,3 +188,31 @@ def test_union_and_multi_label_round_trip_through_owl_as_subclasses():
     r = MappingResolver(back)
     assert r.supertype_members("Message") == ["Post", "Comment"]
     assert r.supertype_members("Thing") == ["Post"]
+
+
+def test_union_with_explicit_empty_members_does_not_expand_subtypes_in_owl():
+    """#22: explicit members=[] stays empty in mapping_to_turtle, matching MappingResolver."""
+    from arango_query_core import mapping_to_turtle, turtle_to_mapping
+
+    bundle = _bundle(
+        {
+            "Post": {"collectionName": "post", "style": "COLLECTION"},
+            "Comment": {"collectionName": "comment", "style": "COLLECTION"},
+            "Message": {"style": "UNION", "members": []},
+        },
+        conceptual={
+            "entities": [
+                {"name": "Post"},
+                {"name": "Comment"},
+                {"name": "Message", "subtypes": ["Post", "Comment"]},
+            ],
+            "relationships": [],
+        },
+    )
+    turtle = mapping_to_turtle(bundle)
+    assert "rdfs:subClassOf :Message" not in turtle
+    back = turtle_to_mapping(turtle)
+    assert back.physical_mapping["entities"]["Message"] == {"style": "UNION", "members": []}
+    with pytest.raises(CoreError) as exc:
+        MappingResolver(back).supertype_members("Message")
+    assert exc.value.code == "INVALID_MAPPING"
