@@ -1,10 +1,10 @@
 # Changelog
 
 All notable changes to `arango-query-core` are documented here, per
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Consumers pin
-exact versions (contextual-data-fabric CC-9) and re-run their golden /
-eval suites on every bump — pre-1.0, **minor** bumps may break the API
-and this file must say so explicitly.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). See
+[`docs/PRD.md` §6](docs/PRD.md) for the versioning and consumer-compatibility
+policy: patch (`0.2.x`) releases stay backwards-compatible; pre-1.0, **minor**
+bumps may break the API and this file must say so explicitly.
 
 ## [Unreleased]
 
@@ -201,6 +201,19 @@ and this file must say so explicitly.
   only gain results; an item that matched before keeps its long-token hits, so
   its rank changes only against items that now also match a short token.
 
+## [0.2.8] - 2026-11-09
+
+### Added
+
+- **`NLQueryEngine.generate(context=...)`**, `""` by default. A fact about one
+  request that the answer depends on, such as the date that "this quarter" or
+  "the last 30 days" is counted from. It follows the question in the user
+  message of **every** attempt, repairs included, where `user_hint` reaches the
+  first attempt only. It is cleaned by the host-prose rule (one line, runs of
+  `#` collapsed, at most 600 characters) and never reaches the system prompt,
+  retrieval or `PostconditionContext.question`. Empty, or empty once cleaned,
+  every request is byte-identical to before.
+
 ## [0.2.7] - 2026-11-06
 
 ### Added
@@ -234,19 +247,6 @@ and this file must say so explicitly.
   appended last, so when a `## Examples` section is present they fall after
   `split_system_for_anthropic_cache`'s split. Comments only; behaviour is
   unchanged.
-
-## [0.2.8] - 2026-11-09
-
-### Added
-
-- **`NLQueryEngine.generate(context=...)`**, `""` by default. A fact about one
-  request that the answer depends on, such as the date that "this quarter" or
-  "the last 30 days" is counted from. It follows the question in the user
-  message of **every** attempt, repairs included, where `user_hint` reaches the
-  first attempt only. It is cleaned by the host-prose rule (one line, runs of
-  `#` collapsed, at most 600 characters) and never reaches the system prompt,
-  retrieval or `PostconditionContext.question`. Empty, or empty once cleaned,
-  every request is byte-identical to before.
 
 ## [0.2.6] - 2026-10-29
 

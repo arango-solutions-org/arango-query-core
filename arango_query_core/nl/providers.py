@@ -1,9 +1,9 @@
 """Pluggable LLM provider interface for NL→query pipelines (Cypher, SPARQL, AQL).
 
 Keeps network-facing concerns (HTTP, auth, model selection) isolated from
-the prompt-construction and schema-analysis code in ``_core`` and
-``_aql``.  Per PRD §1.2, providers receive pre-rendered ``system`` and
-``user`` strings and never touch physical schema details on their own.
+prompt construction and schema analysis. Providers receive pre-rendered
+``system`` and ``user`` strings and never inspect physical schema details
+on their own.
 """
 
 from __future__ import annotations
@@ -164,12 +164,11 @@ _ANTHROPIC_CACHE_BREAKPOINT = "## Examples"
 """Boundary between the cached prefix (prelude + schema) and the
 per-request suffix (few-shot examples, resolved entities, user question).
 
-PromptBuilder renders ``## Examples`` as the first *per-question*
-section, so everything above that header is static per mapping and a
-safe target for Anthropic's ``cache_control: {type: "ephemeral"}``
-directive.  If neither WP-25.1 few-shot examples nor WP-25.2 resolved
-entities are present, the whole system prompt is static and we mark it
-all cached.
+``NLQueryEngine._system_prompt`` renders ``## Examples`` as the first
+*per-question* section, so everything above that header is static per
+mapping and a safe target for Anthropic's ``cache_control: {type: "ephemeral"}``
+directive. When no few-shot section is present, the whole system prompt is
+static and marked cached.
 """
 
 
@@ -188,9 +187,8 @@ def split_system_for_anthropic_cache(system: str) -> list[dict[str, Any]]:
           {"type": "text", "text": "<examples + resolved entities>"},
         ]
 
-    This is exposed as a standalone function so the future
-    :class:`AnthropicProvider` and downstream tests can share the exact
-    same split logic.
+    Exposed as a standalone function so :class:`AnthropicProvider` and
+    downstream callers/tests share the exact same split logic.
     """
     if not system:
         return [{"type": "text", "text": "", "cache_control": {"type": "ephemeral"}}]
@@ -223,12 +221,12 @@ _ANTHROPIC_API_VERSION = "2023-06-01"
 ``cache_control: {type: "ephemeral"}`` has been GA on this version since
 prompt-caching launched; bumping the pin is a deliberate decision and
 should be done in a single commit so any field-name renames in the
-``usage`` payload are caught by the unit tests below.
+``usage`` payload are caught by ``tests/test_nl_providers.py``.
 """
 
 
 class AnthropicProvider:
-    """Claude provider with Anthropic-native prompt caching (WP-25.4).
+    """Claude provider with Anthropic-native prompt caching.
 
     Hits ``POST /v1/messages`` directly via ``requests`` — same approach
     as :class:`_BaseChatProvider` for OpenAI-compatible endpoints — so
@@ -310,10 +308,10 @@ class AnthropicProvider:
     ) -> tuple[str, dict[str, int]]:
         """Call the Messages API and return ``(content, usage_dict)``.
 
-        Raises ``requests.HTTPError`` on non-2xx responses so the
-        retry loop in :func:`_call_llm_with_retry` can surface the
-        message in its retry-context the same way it does for OpenAI
-        failures.
+        Raises ``requests.HTTPError`` on non-2xx responses so
+        :meth:`~arango_query_core.nl.engine.NLQueryEngine.generate` (when
+        ``retry_provider_errors=True``) or the caller can handle failures the
+        same way as OpenAI-compatible providers.
         """
         import requests
 
