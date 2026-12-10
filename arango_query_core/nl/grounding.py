@@ -115,7 +115,7 @@ def _sanitize_label(label: str) -> str:
     return cleaned
 
 
-def _local_name(iri: str) -> str:
+def local_name(iri: str) -> str:
     """Return the usable predicate identifier from an opaque ``iri``.
 
     The local name is the substring after the last ``#`` or ``/`` (or the
@@ -130,6 +130,10 @@ def _local_name(iri: str) -> str:
     """
     tail = re.split(r"[#/]", iri.strip())[-1] if iri else ""
     return _sanitize_label(tail) or _sanitize_label(iri)
+
+
+#: Deprecated private alias kept while consumers migrate to :func:`local_name`.
+_local_name = local_name
 
 
 def _token_substring_retrieve(
@@ -317,6 +321,11 @@ class PredicateIndex:
     def __init__(self, predicates: list[GroundedPredicate]) -> None:
         self._predicates: list[GroundedPredicate] = list(predicates)
 
+    @property
+    def predicates(self) -> list[GroundedPredicate]:
+        """Read-only view of all predicates held by the index."""
+        return list(self._predicates)
+
     @classmethod
     def from_items(cls, items: list[GroundedPredicate]) -> PredicateIndex:
         return cls(items)
@@ -374,7 +383,7 @@ class PredicateIndex:
             return ""
         lines = [header, instruction, ""]
         for p in matches:
-            name = _local_name(p.iri)
+            name = local_name(p.iri)
             label = _sanitize_label(p.label)
             domain = _sanitize_label(p.domain) if p.domain else "?"
             range_ = _sanitize_label(p.range) if p.range else "?"

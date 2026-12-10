@@ -134,3 +134,30 @@ def test_get_default_provider_is_a_deprecated_alias(monkeypatch: pytest.MonkeyPa
         warnings.simplefilter("ignore", DeprecationWarning)
         # Re-reads the environment on each call, like the public function.
         assert _get_default_provider() is None
+
+
+def test_public_replacements_for_consumer_internals() -> None:
+    """#26 C-6: public API covers local_name, USAGE_KEYS, and PredicateIndex.predicates."""
+    from arango_query_core.nl import USAGE_KEYS, GroundedPredicate, PredicateIndex, local_name
+    from arango_query_core.nl.engine import _USAGE_KEYS
+    from arango_query_core.nl.grounding import _local_name
+
+    assert _local_name is local_name
+    assert local_name("http://ex.org/vocab#hasSupplier") == "hasSupplier"
+    assert (
+        USAGE_KEYS
+        == _USAGE_KEYS
+        == (
+            "prompt_tokens",
+            "completion_tokens",
+            "total_tokens",
+            "cached_tokens",
+        )
+    )
+    pred = GroundedPredicate(
+        iri="http://ex.org/p", label="p", kind="datatype", domain="A", range="xsd:string", shape="literal"
+    )
+    idx = PredicateIndex([pred])
+    assert idx.predicates == [pred]
+    idx.predicates.clear()
+    assert idx.predicates == [pred]  # read-only copy

@@ -10,6 +10,10 @@ and this file must say so explicitly.
 
 ### Added
 
+- Public exports for previously private symbols used by consumers:
+  `arango_query_core.nl.local_name` (keeping `_local_name` as an alias in
+  `nl.grounding`), `arango_query_core.nl.USAGE_KEYS`, and the read-only
+  `PredicateIndex.predicates` property (refs #26 C-6).
 - **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
   cannot answer from the schema shown (#12).** Off by default: prompts are
   byte-identical and behaviour is unchanged; `NLResult` gains one field,
