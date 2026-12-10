@@ -194,7 +194,9 @@ class PropertyInfo:
     """
 
     field: str
-    type: str = "string"
+    # Declared scalar type (e.g. ``string``, ``integer``, ``datetime``), or
+    # empty when the mapping declares no type (callers must not assume string).
+    type: str = ""
     indexed: bool = False
     required: bool = False
     description: str = ""
@@ -490,7 +492,7 @@ class MappingResolver:
                 samples = meta.get("sampleValues") or meta.get("sample_values") or ()
                 result[name] = PropertyInfo(
                     field=str(meta.get("field") or name),
-                    type=meta.get("type", "string"),
+                    type=str(meta.get("type") or ""),
                     indexed=bool(meta.get("indexed", False)),
                     required=bool(meta.get("required", False)),
                     description=meta.get("description", ""),

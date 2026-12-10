@@ -57,6 +57,38 @@ def test_openrouter_autodetect(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(get_llm_provider(), OpenRouterProvider)
 
 
+@pytest.mark.parametrize(
+    ("name", "env_key", "expected"),
+    [
+        ("openai", "OPENAI_API_KEY", OpenAIProvider),
+        ("openrouter", "OPENROUTER_API_KEY", OpenRouterProvider),
+        ("anthropic", "ANTHROPIC_API_KEY", AnthropicProvider),
+    ],
+)
+def test_explicit_provider_accepted_values(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    env_key: str,
+    expected: type,
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", name)
+    monkeypatch.setenv(env_key, "k")
+    assert isinstance(get_llm_provider(), expected)
+
+
+@pytest.mark.parametrize("bad", ["antropic", "azure", "gemini"])
+def test_unknown_llm_provider_raises_value_error(
+    monkeypatch: pytest.MonkeyPatch,
+    bad: str,
+) -> None:
+    """#26 C-5: unrecognized LLM_PROVIDER raises ValueError instead of falling through."""
+    monkeypatch.setenv("OPENAI_API_KEY", "k1")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k2")
+    monkeypatch.setenv("LLM_PROVIDER", bad)
+    with pytest.raises(ValueError, match="openai.*openrouter.*anthropic"):
+        get_llm_provider()
+
+
 def test_cache_split_at_examples_boundary() -> None:
     system = "PRELUDE\nSCHEMA\n## Examples\nQ: hi\n```\nSELECT 1\n```"
     blocks = split_system_for_anthropic_cache(system)

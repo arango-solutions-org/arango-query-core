@@ -72,3 +72,26 @@ def test_the_schema_summary_carries_the_encoding_when_declared() -> None:
     assert "encoding" not in post["properties"]["title"]
     knows = next(r for r in summary["relationships"] if r["type"] == "KNOWS")
     assert knows["properties"]["creationDate"]["encoding"] == "epoch_ms"
+
+
+def test_undeclared_property_type_defaults_to_empty_string() -> None:
+    """#19: an undeclared property type is unknown (''), never fabricated as 'string'."""
+    from arango_query_core import PropertyInfo
+
+    assert PropertyInfo(field="x").type == ""
+
+    resolver = _resolver(
+        {
+            "noType": {"field": "no_type"},
+            "noneType": {"field": "none_type", "type": None},
+            "bareNone": None,
+            "explicitStr": {"type": "string"},
+            "shorthand": "integer",
+        }
+    )
+    props = resolver.resolve_properties("Post")
+    assert props["noType"].type == ""
+    assert props["noneType"].type == ""
+    assert props["bareNone"].type == ""
+    assert props["explicitStr"].type == "string"
+    assert props["shorthand"].type == "integer"
