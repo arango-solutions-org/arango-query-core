@@ -111,3 +111,71 @@ class TestAmbiguity:
         with pytest.raises(CoreError) as exc:
             r.resolve_entity("FOOBAR")
         assert exc.value.code == "AMBIGUOUS_MAPPING"
+        with pytest.raises(CoreError) as exc2:
+            r.resolve_properties("FOOBAR")
+        assert exc2.value.code == "AMBIGUOUS_MAPPING"
+        with pytest.raises(CoreError) as exc3:
+            r.resolve_indexes("FOOBAR")
+        assert exc3.value.code == "AMBIGUOUS_MAPPING"
+
+
+class TestNormalizedPropertiesIndexesAndMalformedInputs:
+    def test_properties_indexes_and_vci_use_normalized_lookup(self):
+        """#26 C-2: resolve_properties, resolve_indexes, and has_vci match resolve_entity/relationship."""
+        pm = {
+            "entities": {
+                "FINMETRIC": {
+                    "style": "LABEL",
+                    "collectionName": "fin",
+                    "properties": {"value": {"field": "val", "type": "number"}},
+                    "indexes": [{"type": "persistent", "fields": ["val"]}],
+                },
+            },
+            "relationships": {
+                "has_stake_in": {
+                    "style": "GENERIC_WITH_TYPE",
+                    "edgeCollectionName": "relations",
+                    "properties": {"share": {"field": "pct"}},
+                    "indexes": [{"type": "persistent", "fields": ["_from", "type"]}],
+                },
+            },
+        }
+        r = MappingResolver(MappingBundle(conceptual_schema={}, physical_mapping=pm, metadata={}))
+        assert list(r.resolve_properties("FIN_METRIC")) == ["value"]
+        assert r.resolve_properties("FIN_METRIC") == r.resolve_properties("FINMETRIC")
+        assert r.resolve_indexes("FIN_METRIC") == r.resolve_indexes("FINMETRIC")
+        assert len(r.resolve_indexes("FIN_METRIC")) == 1
+        assert list(r.resolve_properties("Has_Stake_In")) == ["share"]
+        assert r.has_vci("Has_Stake_In") is True
+        assert r.has_vci("has_stake_in") is True
+
+    def test_malformed_wire_metadata_and_entries_raise_core_error_not_attribute_error(self):
+        """#26 C-11: metadata=None and non-dict entries fail cleanly."""
+        from arango_query_core.mapping import mapping_from_wire_dict
+
+        b = mapping_from_wire_dict({"metadata": None})
+        r = MappingResolver(b)
+        assert r.estimated_count("Person") is None
+        assert r.schema_summary() == {"entities": [], "relationships": []}
+
+        bad_ent = MappingResolver(
+            MappingBundle(
+                conceptual_schema={},
+                physical_mapping={"entities": {"Bad": "not-a-dict"}, "relationships": {}},
+                metadata={},
+            )
+        )
+        with pytest.raises(CoreError) as exc:
+            bad_ent.resolve_properties("Bad")
+        assert exc.value.code == "INVALID_MAPPING"
+
+        bad_rel = MappingResolver(
+            MappingBundle(
+                conceptual_schema={},
+                physical_mapping={"entities": {}, "relationships": {"REL": "not-a-dict"}},
+                metadata={},
+            )
+        )
+        with pytest.raises(CoreError) as exc2:
+            bad_rel.all_edge_collections()
+        assert exc2.value.code == "INVALID_MAPPING"
