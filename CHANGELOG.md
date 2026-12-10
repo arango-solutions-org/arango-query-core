@@ -10,6 +10,13 @@ and this file must say so explicitly.
 
 ### Added
 
+- `NLQueryEngine.generate(..., max_execution_retries=None)`: separates the retry
+  budget for postcondition (execution) rejections from `max_retries` (syntax
+  repairs and retried provider errors). When set, syntax repairs do not spend
+  `max_execution_retries` and postcondition rejections do not spend
+  `max_retries`; the loop ends as soon as the failing kind exhausts its own
+  budget (at most `1 + max_retries + max_execution_retries` calls). `None` (the
+  default) keeps the single shared `max_retries` budget (#24).
 - **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
   cannot answer from the schema shown (#12).** Off by default: prompts are
   byte-identical and behaviour is unchanged; `NLResult` gains one field,
