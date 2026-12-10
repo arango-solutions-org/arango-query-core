@@ -139,6 +139,7 @@ class NLQueryEngine:
         user_hint: str = "",
         context: str = "",
         should_continue: Callable[[int], bool] | None = None,
+        max_execution_retries: int | None = None,
     ) -> NLResult:
         """Generate a query for *question*.
 
@@ -165,7 +166,19 @@ class NLQueryEngine:
         failure, and :attr:`NLResult.stopped_early` is True. The engine keeps no
         clock: a caller under a deadline decides from its own. An exception it
         raises propagates. ``None`` (the default) leaves the loop unchanged.
+
+        *max_execution_retries*, when given, separates the retry budget for
+        postcondition (execution) rejections from :attr:`max_retries` (syntax
+        repairs and retried provider errors): syntax repairs do not spend
+        *max_execution_retries*, and postcondition rejections do not spend
+        :attr:`max_retries`. The loop stops as soon as the failing kind has
+        spent its own budget (at most ``1 + max_retries + max_execution_retries``
+        provider calls). ``None`` (the default) keeps the single shared
+        :attr:`max_retries` budget.
         """
+        if max_execution_retries is not None and max_execution_retries < 0:
+            raise ValueError("max_execution_retries must be >= 0")
+
         result = NLResult()
         system = self._system_prompt(question, schema_context)
         note = _clean(context)
@@ -180,7 +193,25 @@ class NLQueryEngine:
         fallback: tuple[str, ValidationResult, PostconditionViolation] | None = None
         clean = False
 
-        for attempt in range(self.max_retries + 1):
+        max_attempts = (
+            self.max_retries + 1
+            if max_execution_retries is None
+            else self.max_retries + max_execution_retries + 1
+        )
+        attempt = 0
+        syntax_retries = 0
+        execution_retries = 0
+
+        def _spend_syntax_retry() -> bool:
+            nonlocal syntax_retries
+            if max_execution_retries is None:
+                return attempt < self.max_retries
+            if syntax_retries >= self.max_retries:
+                return False
+            syntax_retries += 1
+            return True
+
+        while self.max_retries >= 0:
             if attempt > 0 and should_continue is not None and not should_continue(attempt):
                 result.stopped_early = True
                 break
@@ -211,10 +242,13 @@ class NLQueryEngine:
                 logger.warning(
                     "NL provider call failed (attempt %d/%d): %s: %s",
                     attempt + 1,
-                    self.max_retries + 1,
+                    max_attempts,
                     type(exc).__name__,
                     exc,
                 )
+                if not _spend_syntax_retry():
+                    break
+                attempt += 1
                 continue
             for key in _USAGE_KEYS:
                 setattr(result, key, getattr(result, key) + int(usage.get(key, 0) or 0))
@@ -223,6 +257,9 @@ class NLQueryEngine:
                 failure = ValidationResult(ok=False, error="provider returned non-string content")
                 result.validation = failure
                 violation = None
+                if not _spend_syntax_retry():
+                    break
+                attempt += 1
                 continue
             if self.allow_decline:
                 reason = _decline_reason(content)
@@ -238,9 +275,12 @@ class NLQueryEngine:
             result.validation = failure
             if not failure.ok:
                 violation = None
+                if not _spend_syntax_retry():
+                    break
+                attempt += 1
                 continue
-            # Valid query — enforce caller postconditions through the same
-            # retry budget (semantic invariants parse/translate cannot catch).
+            # Valid query — enforce caller postconditions (semantic/execution
+            # invariants parse/translate cannot catch).
             violation = run_postconditions(
                 candidate,
                 self.postconditions,
@@ -259,6 +299,14 @@ class NLQueryEngine:
             # returns a hard violation ahead of any soft one).
             if violation.soft and fallback is None:
                 fallback = (candidate, failure, violation)
+            if max_execution_retries is None:
+                if attempt >= self.max_retries:
+                    break
+            else:
+                if execution_retries >= max_execution_retries:
+                    break
+                execution_retries += 1
+            attempt += 1
 
         if not clean and fallback is not None:
             # Budget spent, or the caller stopped the loop, without a clean

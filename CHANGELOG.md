@@ -10,6 +10,13 @@ and this file must say so explicitly.
 
 ### Added
 
+- `NLQueryEngine.generate(..., max_execution_retries=None)`: separates the retry
+  budget for postcondition (execution) rejections from `max_retries` (syntax
+  repairs and retried provider errors). When set, syntax repairs do not spend
+  `max_execution_retries` and postcondition rejections do not spend
+  `max_retries`; the loop ends as soon as the failing kind exhausts its own
+  budget (at most `1 + max_retries + max_execution_retries` calls). `None` (the
+  default) keeps the single shared `max_retries` budget (#24).
 - `FewShotIndex.from_corpus_files(..., strict=False)`: pass `strict=True` to
   raise on missing/unreadable corpus files or malformed YAML instead of skipping
   them (refs #26 C-4).
