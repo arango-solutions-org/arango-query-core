@@ -10,6 +10,9 @@ and this file must say so explicitly.
 
 ### Added
 
+- Mapping contract (`mapping.py`) and `owl_turtle` round-trip support optional
+  `labelsField` on `LABEL`-style entities (multi-label LPG nodes carrying both
+  `typeField`/`typeValue` and a labels array; omitted when absent) (#20).
 - **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
   cannot answer from the schema shown (#12).** Off by default: prompts are
   byte-identical and behaviour is unchanged; `NLResult` gains one field,
@@ -24,6 +27,17 @@ and this file must say so explicitly.
   a corrected query, or decline if the question cannot be answered from this
   schema." The word "decline" in prose or inside a query block is not a
   decline. Callers can now tell a principled refusal from a failed translation.
+
+### Fixed
+
+- `mapping_to_turtle` no longer expands conceptual `subtypes` when a `UNION`
+  entity explicitly declares `"members": []` (only falls back to `subtypes` when
+  `members` is absent, matching `MappingResolver._declared_members`) (#22).
+- `mapping_to_turtle` emits valid OWL/Turtle for union relationship endpoints
+  (`owl:unionOf ( :A :B )`), escapes string literals (`\"`, `\\`, newlines), and
+  rejects invalid local names with `CoreError(INVALID_MAPPING)`; both
+  `turtle_to_mapping` and `parse_owl_with_rdflib` now round-trip union
+  object-property domains and ranges (refs #26 C-1).
 
 ## [0.2.13] - 2026-12-07
 

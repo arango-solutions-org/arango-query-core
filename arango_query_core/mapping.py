@@ -85,6 +85,12 @@ _SYSTEM_INDEX_FIELDS: frozenset[str] = frozenset({"_from", "_to", "_id", "_key",
 # (``{"collectionName": ..., "style": "LABELS", "labelsField": "labels"}``),
 # where documents in a shared collection carry an array of label strings, so an
 # undeclared label resolves to the shared collection and simply matches nothing.
+#
+# ``LABEL``-style entities (``{"style": "LABEL", "collectionName": ...,
+# "typeField": "type", "typeValue": "Person"}``) may also declare an optional
+# ``labelsField`` (e.g. ``"labelsField": "labels"``) for multi-label LPG nodes
+# whose documents carry both a primary type field and a labels array. Without
+# ``labelsField``, ``LABEL`` entities match on ``typeField``/``typeValue`` alone.
 CATCH_ALL_KEY = "*"
 
 
