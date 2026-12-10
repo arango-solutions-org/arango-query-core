@@ -218,6 +218,12 @@ class NLQueryEngine:
                 continue
             for key in _USAGE_KEYS:
                 setattr(result, key, getattr(result, key) + int(usage.get(key, 0) or 0))
+            if not isinstance(content, str):
+                candidate = ""
+                failure = ValidationResult(ok=False, error="provider returned non-string content")
+                result.validation = failure
+                violation = None
+                continue
             if self.allow_decline:
                 reason = _decline_reason(content)
                 if reason is not None:

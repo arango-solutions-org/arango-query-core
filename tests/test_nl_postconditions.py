@@ -365,3 +365,25 @@ def test_run_postconditions_prefers_hard_over_earlier_soft():
     assert v is not None and v.code == "needs_limit" and not v.soft
     v = run_postconditions("SELECT * LIMIT 1", [NonEmpty(), NeedsLimit()], ctx)
     assert v is not None and v.code == "non_empty" and v.soft
+
+
+def test_prompt_section_exception_logs_warning_and_skips(caplog):
+    """#26 C-13: a raising prompt_section logs a WARNING naming the check's code."""
+    import logging
+
+    from arango_query_core.nl.postconditions import postcondition_prompt_sections
+
+    class BrokenSection:
+        code = "broken_rule"
+
+        def prompt_section(self):
+            raise RuntimeError("boom")
+
+        def check(self, query, *, context):
+            return None
+
+    with caplog.at_level(logging.WARNING):
+        sections = postcondition_prompt_sections([BrokenSection(), NeedsLimit()])
+    assert sections == [NeedsLimit().prompt_section()]
+    assert "broken_rule" in caplog.text
+    assert "RuntimeError" in caplog.text

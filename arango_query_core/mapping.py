@@ -269,10 +269,11 @@ def mapping_from_wire_dict(
     wire dict through ``mapping_from_wire_dict`` and hashing the result
     produces the same fingerprint regardless of input spelling.
     """
+    raw_meta = d.get("metadata")
     return MappingBundle(
         conceptual_schema=_either_spelling(d, "conceptual_schema", "conceptualSchema"),
         physical_mapping=_either_spelling(d, "physical_mapping", "physicalMapping"),
-        metadata=d.get("metadata", {}),
+        metadata=raw_meta if isinstance(raw_meta, dict) else {},
         source=source,
     )
 
@@ -375,7 +376,34 @@ class MappingResolver:
                 code="AMBIGUOUS_MAPPING",
             )
         resolved = table.get(candidates[0])
-        return resolved if isinstance(resolved, dict) else None
+        if not isinstance(resolved, dict):
+            raise CoreError(
+                f"Malformed {kind} mapping for {candidates[0]!r}: expected dict, "
+                f"got {type(resolved).__name__}",
+                code="INVALID_MAPPING",
+            )
+        return resolved
+
+    def _lookup_table(self, wanted: str, *, table_key: str, norm_kind: str) -> JsonObj | None:
+        """Exact then case/separator-insensitive lookup in ``physical_mapping[table_key]``."""
+        pm = self.bundle.physical_mapping
+        table = pm.get(table_key) if isinstance(pm, dict) else None
+        if not isinstance(table, dict):
+            return None
+        if wanted in table:
+            entry = table[wanted]
+            if not isinstance(entry, dict):
+                raise CoreError(
+                    f"Malformed {norm_kind} mapping for {wanted!r}: expected dict, "
+                    f"got {type(entry).__name__}",
+                    code="INVALID_MAPPING",
+                )
+            return entry
+        index = self._norm_index_cache.get(table_key)
+        if index is None:
+            index = self._build_norm_index(table)
+            self._norm_index_cache[table_key] = index
+        return self._resolve_normalized(wanted, table, index, kind=norm_kind)
 
     def _resolve_entity_or_relationship(
         self, wanted: str, *, table_key: str, noun: str, norm_kind: str, noun_plural: str
@@ -386,20 +414,12 @@ class MappingResolver:
         an analyzer-exported ``FINMETRIC``, or ``Has_Stake_In`` to
         ``has_stake_in``), then a "no such {noun}" error naming what's available.
         """
+        found = self._lookup_table(wanted, table_key=table_key, norm_kind=norm_kind)
+        if found is not None:
+            return found
         pm = self.bundle.physical_mapping
-        table = pm.get(table_key) if isinstance(pm.get(table_key), dict) else {}
-        if not isinstance(table, dict):
-            table = {}
-        mapping = table.get(wanted)
-        if isinstance(mapping, dict):
-            return mapping
-        index = self._norm_index_cache.get(table_key)
-        if index is None:
-            index = self._build_norm_index(table)
-            self._norm_index_cache[table_key] = index
-        normalized = self._resolve_normalized(wanted, table, index, kind=norm_kind)
-        if normalized is not None:
-            return normalized
+        raw_table = pm.get(table_key) if isinstance(pm, dict) else None
+        table: dict[str, Any] = raw_table if isinstance(raw_table, dict) else {}
         catch_all = table.get(CATCH_ALL_KEY)
         if isinstance(catch_all, dict):
             return catch_all
@@ -430,19 +450,15 @@ class MappingResolver:
         )
 
     def _raw_mapping(self, label_or_type: str) -> JsonObj | None:
-        """The raw physical_mapping entry for an entity label or relationship
-        type — entities first, then relationships — or ``None`` if neither
-        table has it. Shared by :meth:`resolve_properties`/:meth:`resolve_indexes`,
-        which need the raw dict rather than :meth:`resolve_entity`'s
-        normalized-fallback/error-on-miss behavior."""
-        pm = self.bundle.physical_mapping
-        entities = pm.get("entities", {})
-        if isinstance(entities, dict) and label_or_type in entities:
-            return entities[label_or_type]
-        rels = pm.get("relationships", {})
-        if isinstance(rels, dict) and label_or_type in rels:
-            return rels[label_or_type]
-        return None
+        """The physical_mapping entry for an entity label or relationship
+        type — entities first, then relationships, with the same case- and
+        separator-insensitive fallback as :meth:`resolve_entity` /
+        :meth:`resolve_relationship` — or ``None`` if neither table has it.
+        Shared by :meth:`resolve_properties` / :meth:`resolve_indexes`."""
+        found = self._lookup_table(label_or_type, table_key="entities", norm_kind="entity label")
+        if found is not None:
+            return found
+        return self._lookup_table(label_or_type, table_key="relationships", norm_kind="relationship type")
 
     def resolve_properties(self, label_or_type: str) -> dict[str, PropertyInfo]:
         """Return property metadata for an entity label or relationship type.
@@ -794,7 +810,12 @@ class MappingResolver:
             return []
         seen: set[str] = set()
         result: list[str] = []
-        for rmap in rels.values():
+        for rtype, rmap in rels.items():
+            if not isinstance(rmap, dict):
+                raise CoreError(
+                    f"Malformed relationship mapping for {rtype!r}: expected dict, got {type(rmap).__name__}",
+                    code="INVALID_MAPPING",
+                )
             ec = rmap.get("edgeCollectionName") or rmap.get("collectionName", "")
             if isinstance(ec, str) and ec and ec not in seen:
                 seen.add(ec)
@@ -899,7 +920,9 @@ class MappingResolver:
     # ------------------------------------------------------------------
 
     def _get_stats(self) -> JsonObj:
-        return self.bundle.metadata.get("statistics", {})
+        meta = self.bundle.metadata
+        stats = meta.get("statistics") if isinstance(meta, dict) else None
+        return stats if isinstance(stats, dict) else {}
 
     def estimated_count(self, label: str) -> int | None:
         """Return estimated document count for an entity label, or None if unknown."""

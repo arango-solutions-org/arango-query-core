@@ -10,6 +10,9 @@ and this file must say so explicitly.
 
 ### Added
 
+- `FewShotIndex.from_corpus_files(..., strict=False)`: pass `strict=True` to
+  raise on missing/unreadable corpus files or malformed YAML instead of skipping
+  them (refs #26 C-4).
 - **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
   cannot answer from the schema shown (#12).** Off by default: prompts are
   byte-identical and behaviour is unchanged; `NLResult` gains one field,
@@ -24,6 +27,25 @@ and this file must say so explicitly.
   a corrected query, or decline if the question cannot be answered from this
   schema." The word "decline" in prose or inside a query block is not a
   decline. Callers can now tell a principled refusal from a failed translation.
+
+### Fixed
+
+- `MappingResolver.resolve_properties`, `resolve_indexes`, and `has_vci` now use
+  the same case- and separator-insensitive fallback (and `AMBIGUOUS_MAPPING`
+  check) as `resolve_entity` and `resolve_relationship` (refs #26 C-2).
+- Malformed mapping wire inputs (`metadata: None`, non-dict entity or
+  relationship entries) now fall back cleanly or raise
+  `CoreError(INVALID_MAPPING)` instead of `AttributeError` (refs #26 C-11).
+- `_BaseChatProvider._chat` raises `ValueError` naming `refusal` or
+  `finish_reason` when an OpenAI-compatible response carries `content: null`,
+  and `NLQueryEngine.generate` treats non-string provider content as a failed
+  attempt instead of crashing with `AttributeError` (refs #26 C-3).
+- `_BaseChatProvider` strips trailing slashes from `base_url`, matching
+  `AnthropicProvider` (refs #26 C-12).
+- `FewShotIndex.from_corpus_files` logs missing or malformed corpus files at
+  `WARNING` instead of `INFO` (refs #26 C-4).
+- `postcondition_prompt_sections` logs a `WARNING` naming the check's `code`
+  when `prompt_section()` raises (refs #26 C-13).
 
 ## [0.2.13] - 2026-12-07
 

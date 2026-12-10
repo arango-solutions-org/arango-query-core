@@ -189,3 +189,35 @@ def test_a_user_hint_leaves_the_system_prompt_alone() -> None:
     NLQueryEngine(provider=plain, adapter=FakeAdapter()).generate("everything")
     NLQueryEngine(provider=hinted, adapter=FakeAdapter()).generate("everything", user_hint="hint")
     assert plain.calls[0][0] == hinted.calls[0][0]
+
+
+# --- #26 C-3: null / non-string provider content ---------------------------------
+
+
+def test_non_string_provider_content_retries_instead_of_crashing() -> None:
+    class _NullThenGood:
+        def __init__(self) -> None:
+            self.n = 0
+
+        def generate(self, system: str, user: str) -> tuple[str, dict[str, int]]:
+            self.n += 1
+            if self.n == 1:
+                return None, {"prompt_tokens": 5, "completion_tokens": 0, "total_tokens": 5}  # type: ignore[return-value]
+            return GOOD, {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+
+    engine = NLQueryEngine(
+        provider=_NullThenGood(),
+        adapter=FakeAdapter(),
+        max_retries=1,
+        allow_decline=True,
+    )
+    result = engine.generate("everything")
+    assert result.ok and result.query == GOOD and result.retries == 1
+
+    class _AlwaysNull:
+        def generate(self, system: str, user: str) -> tuple[str, dict[str, int]]:
+            return None, {}  # type: ignore[return-value]
+
+    failed = NLQueryEngine(provider=_AlwaysNull(), adapter=FakeAdapter(), max_retries=0).generate("q")
+    assert not failed.ok
+    assert "non-string" in failed.error
