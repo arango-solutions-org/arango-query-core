@@ -36,9 +36,12 @@ Semantics (mirrors ``nl2cypher``'s original, language-agnostic here):
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "PostconditionViolation",
@@ -179,7 +182,14 @@ def postcondition_prompt_sections(
     for pc in postconditions:
         try:
             section = pc.prompt_section()
-        except Exception:  # noqa: BLE001 - a broken section must not abort generation
+        except Exception as exc:  # noqa: BLE001 - a broken section must not abort generation
+            code = getattr(pc, "code", pc.__class__.__name__)
+            logger.warning(
+                "postcondition %r prompt_section raised %s: %s; skipping",
+                code,
+                type(exc).__name__,
+                exc,
+            )
             continue
         if section and section.strip():
             sections.append(section.strip())

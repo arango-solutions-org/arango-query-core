@@ -197,7 +197,9 @@ class FewShotIndex:
         return self._retriever
 
     @classmethod
-    def from_corpus_files(cls, paths: list[Path], *, mode: str = "auto") -> FewShotIndex:
+    def from_corpus_files(
+        cls, paths: list[Path], *, mode: str = "auto", strict: bool = False
+    ) -> FewShotIndex:
         """Load YAML corpora and build a retriever-backed index.
 
         The corpus file shape is::
@@ -222,6 +224,10 @@ class FewShotIndex:
         - ``"auto"`` (default): try dense, then BM25, then no-op — never
           raises for missing optional dependencies. Preserves today's
           behavior for callers that don't pass ``mode=``.
+
+        ``strict`` (default ``False``): when ``True``, a missing or unreadable
+        corpus file or malformed YAML raises instead of logging a warning and
+        skipping that file.
         """
         examples: list[tuple[str, str]] = []
         try:
@@ -234,7 +240,9 @@ class FewShotIndex:
             try:
                 data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
             except Exception as exc:
-                logger.info("Failed to load corpus %s: %s", path, exc)
+                if strict:
+                    raise
+                logger.warning("Failed to load corpus %s: %s", path, exc)
                 continue
             raw = data.get("examples") if isinstance(data, dict) else None
             if not isinstance(raw, list):

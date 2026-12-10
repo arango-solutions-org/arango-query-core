@@ -1,6 +1,13 @@
 from .aql import AqlFragment, AqlQuery
 from .errors import CoreError
-from .exec import AqlExecutor, explain_aql, safe_execute
+from .exec import (
+    AqlExecutor,
+    PlanExecutionError,
+    Statement,
+    explain_aql,
+    run_statements,
+    safe_execute,
+)
 from .extensions import ExtensionPolicy, ExtensionRegistry
 from .mapping import (
     COLLECTION_NAME_RE,
@@ -29,7 +36,10 @@ __all__ = [
     "CoreError",
     "ExtensionPolicy",
     "ExtensionRegistry",
+    "PlanExecutionError",
+    "Statement",
     "explain_aql",
+    "run_statements",
     "safe_execute",
     "IndexInfo",
     "MappingBundle",
