@@ -1,6 +1,6 @@
 # arango-query-core — Product Requirements Document
 
-**Status:** Active development · **v0.2.14**
+**Status:** Active development · **v0.3.0**
 **Last updated:** 2026-12-10
 **Owner:** arango-query-core maintainers
 
@@ -114,7 +114,7 @@ to prevent a three-way fork.
 | `mapping` | `MappingBundle`, `MappingResolver` (incl. supertypes: `SUPERTYPE_STYLES`, `is_supertype`, `supertype_members`), `MappingSource`, `PropertyInfo`, `IndexInfo`, `RelationshipStats`; `mapping_from_wire_dict`, `mapping_hash`; collection-name grammar guard (`COLLECTION_NAME_RE`, `is_valid_collection_name`) |
 | `owl_turtle` / `owl_rdflib` | OWL/Turtle ⇄ MappingBundle round-trip; rdflib parser behind the `owl` extra (rdflib is imported on call; without it, the call raises with the install hint) |
 | `aql` | `AqlFragment`, `AqlQuery` value types |
-| `exec` | `AqlExecutor` dataclass, `safe_execute` (session tenant-bind injection when `@tenantId`/`@tenantKey` are referenced), `explain_aql` |
+| `exec` | `AqlExecutor` dataclass, `safe_execute` (session tenant-bind injection when `@tenantId`/`@tenantKey` are referenced), `explain_aql`, transactional multi-statement execution (`Statement`, `PlanExecutionError`, `run_statements`) |
 | `extensions` | `ExtensionRegistry` / `ExtensionPolicy` for `arango.*` extension functions |
 | `errors` | `CoreError` shared base |
 | `nl.engine` | `NLQueryEngine` — prompt assembly, few-shot retrieval, provider call, generate→validate→repair loop; `NLResult`. The query is the first fenced block anywhere in a response (prose around it is ignored), else the bare response. An adapter's optional `normalize` seam repairs each candidate before validation. `generate(user_hint=...)` appends a caller hint to the first user message only, leaving the cacheable system prefix alone. `generate(context=...)` places a per-request fact (such as the date relative words are counted from) after the question on every attempt, repairs included, cleaned to one line of at most 600 characters; it never reaches the system prompt, retrieval or postconditions, and empty means a byte-identical request. With `retry_provider_errors=True`, a provider call that raises uses one attempt of the budget (`NLResult.provider_errors`), and the last error is re-raised only if no attempt returned a response; the default propagates the first error. `generate(should_continue=...)` is asked before each attempt after the first; when it returns False the loop stops and ends as a spent budget ends (the soft fallback, else the last failure), with `NLResult.stopped_early` True. The engine keeps no clock: a caller under a deadline decides from its own. `generate(max_execution_retries=...)` separates the retry budget for postcondition rejections from `max_retries` (syntax repairs and retried provider errors) so neither kind consumes the other's budget; `None` keeps the single shared budget. An optional `host_extensions` renders `nl.host`'s section straight after the grammar section, inside the cacheable prefix; unset or empty, the system prompt is unchanged. With `allow_decline=True` (off by default: prompts are byte-identical, behaviour is unchanged and `NLResult.declined` is always False), the model may decline: `DECLINE_PROMPT_SECTION` follows the host section and asks for a fenced block tagged `decline` holding one sentence of reason; a reply whose first fenced block has that tag ends the call without validation or retry, with `NLResult.declined` True and the reason in `error`, and repair prompts allow a decline instead of demanding a query. |
@@ -203,8 +203,9 @@ mypy, and pytest green in CI.
    adapter pins.~~ ✅
 
 Later: adopt the shared `MappingBundle` in `arango-sparql-py` (or record
-the deliberate fork in an ADR), and consolidate behavior-changing
-cleanups into `0.3.0`.
+the deliberate fork in an ADR), and migrate consumers onto the `0.3.x`
+band (now shipped with `PropertyInfo.type` defaulting to `""`, strict
+`LLM_PROVIDER` validation, and removal of `PRE_CYPHER_113` aliases).
 
 ## 9. Risks
 

@@ -3,12 +3,12 @@
 All notable changes to `arango-query-core` are documented here, per
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). See
 [`docs/PRD.md` §6](docs/PRD.md) for the versioning and consumer-compatibility
-policy: patch (`0.2.x`) releases stay backwards-compatible; pre-1.0, **minor**
+policy: patch (`0.x.y`) releases stay backwards-compatible; pre-1.0, **minor**
 bumps may break the API and this file must say so explicitly.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-10
 
-### Changed (breaking — 0.3.0)
+### Changed (breaking)
 
 - **`PropertyInfo.type` now defaults to `""` instead of `"string"`** when a
   mapping entry declares no `type` (or sets `"type": None`) (#19). Callers
@@ -18,7 +18,7 @@ bumps may break the API and this file must say so explicitly.
   instead of silently falling through to API-key auto-detection; accepted
   values remain `'openai'`, `'openrouter'`, and `'anthropic'` (refs #26 C-5).
 
-### Removed (breaking — 0.3.0)
+### Removed (breaking)
 
 - Removed the deprecated `arango_query_core.nl.providers._get_default_provider`
   alias (and the `PRE_CYPHER_113` compatibility entries in
