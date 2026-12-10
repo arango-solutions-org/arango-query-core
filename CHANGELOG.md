@@ -10,6 +10,10 @@ and this file must say so explicitly.
 
 ### Added
 
+- Public exports for previously private symbols used by consumers:
+  `arango_query_core.nl.local_name` (keeping `_local_name` as an alias in
+  `nl.grounding`), `arango_query_core.nl.USAGE_KEYS`, and the read-only
+  `PredicateIndex.predicates` property (refs #26 C-6).
 - `NLQueryEngine.generate(..., max_execution_retries=None)`: separates the retry
   budget for postcondition (execution) rejections from `max_retries` (syntax
   repairs and retried provider errors). When set, syntax repairs do not spend

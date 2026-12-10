@@ -34,7 +34,8 @@ from .postconditions import (
 from .providers import LLMProvider
 from .seams import GuardrailVerdict, QueryLanguageAdapter, ValidationResult
 
-_USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
+USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
+_USAGE_KEYS = USAGE_KEYS
 
 logger = logging.getLogger(__name__)
 
