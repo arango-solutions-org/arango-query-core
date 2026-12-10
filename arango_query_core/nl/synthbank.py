@@ -114,9 +114,10 @@ def _lit(value: str) -> str:
 
 
 def _predicates_of(index: Any) -> list[GroundedPredicate]:
-    """The flat ``list[GroundedPredicate]`` backing *index* (``PredicateIndex``
-    exposes no public iterator; the same private-field access the eval-side
-    predicate tests already established)."""
+    """The flat ``list[GroundedPredicate]`` backing *index*."""
+    predicates = getattr(index, "predicates", None)
+    if predicates is not None:
+        return list(predicates)
     return list(getattr(index, "_predicates", []))
 
 

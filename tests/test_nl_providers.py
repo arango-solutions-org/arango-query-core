@@ -140,3 +140,58 @@ def test_anthropic_thinking_and_effort_are_sent_as_given(
     assert body["thinking"] == {"type": "between_tools"}
     assert body["output_config"] == {"effort": "high"}
     assert "temperature" not in body
+
+
+def test_openai_base_url_strips_trailing_slash(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#26 C-12: trailing slash on OPENAI_BASE_URL does not produce double slashes."""
+    import requests
+
+    seen_url: list[str] = []
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict:
+            return {"choices": [{"message": {"content": "SELECT 1"}}], "usage": {}}
+
+    def fake_post(url: str, *, headers: dict, json: dict, timeout: int) -> _Resp:
+        seen_url.append(url)
+        return _Resp()
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    provider = OpenAIProvider(api_key="k", base_url="https://example.invalid/v1/")
+    text, _ = provider.generate("sys", "usr")
+    assert text == "SELECT 1"
+    assert seen_url == ["https://example.invalid/v1/chat/completions"]
+
+
+def test_openai_null_content_raises_value_error_with_refusal_or_finish_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#26 C-3: content: null raises ValueError naming refusal or finish_reason."""
+    import requests
+
+    payloads = [
+        {"choices": [{"message": {"content": None, "refusal": "policy"}, "finish_reason": "stop"}]},
+        {"choices": [{"message": {"content": None}, "finish_reason": "content_filter"}]},
+    ]
+
+    class _Resp:
+        def __init__(self, data: dict) -> None:
+            self._data = data
+
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict:
+            return self._data
+
+    provider = OpenAIProvider(api_key="k")
+    monkeypatch.setattr(requests, "post", lambda *a, **kw: _Resp(payloads[0]))
+    with pytest.raises(ValueError, match="refusal='policy'"):
+        provider.generate("sys", "usr")
+
+    monkeypatch.setattr(requests, "post", lambda *a, **kw: _Resp(payloads[1]))
+    with pytest.raises(ValueError, match="finish_reason='content_filter'"):
+        provider.generate("sys", "usr")
