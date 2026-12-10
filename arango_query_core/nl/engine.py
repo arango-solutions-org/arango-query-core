@@ -3,16 +3,10 @@
 Composes the three shared pieces — an :class:`~arango_query_core.nl.providers.LLMProvider`,
 a :class:`~arango_query_core.nl.fewshot.FewShotIndex`, and a
 :class:`~arango_query_core.nl.seams.QueryLanguageAdapter` — into the
-generate → validate → repair retry loop both ``nl2cypher`` and
-``nl2sparql`` need. The engine owns *flow* and *accounting*; every
-judgement about the target language lives behind the adapter seams.
-
-This is deliberately the minimal faithful loop. ``nl2cypher``'s full
-pipeline carries extra stages (entity resolution, tenant prompt
-sections, Anthropic cache splitting) that migrate here incrementally
-as the re-point lands, gated by that repo's eval suite — the engine's
-API is designed so those arrive as optional collaborators, not
-signature breaks.
+generate → validate → repair retry loop shared by ``nl2cypher``,
+``nl2sparql``, and the contextual-data-fabric's NL front-end. The engine
+owns *flow* and *accounting*; every judgement about the target language
+lives behind the adapter seams.
 """
 
 from __future__ import annotations

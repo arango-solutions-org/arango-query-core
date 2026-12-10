@@ -45,9 +45,9 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/ArthurKeen/arango-query-core"
-Changelog = "https://github.com/ArthurKeen/arango-query-core/blob/main/CHANGELOG.md"
-Issues = "https://github.com/ArthurKeen/arango-query-core/issues"
+Repository = "https://github.com/arango-solutions-org/arango-query-core"
+Changelog = "https://github.com/arango-solutions-org/arango-query-core/blob/main/CHANGELOG.md"
+Issues = "https://github.com/arango-solutions-org/arango-query-core/issues"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -4,9 +4,9 @@ The engine (:mod:`arango_query_core.nl.engine`) is target-language-
 agnostic: it assembles prompts, retrieves few-shot examples, calls the
 LLM provider, and drives the validate→repair retry loop. Everything it
 cannot know without committing to a query language is delegated to a
-:class:`QueryLanguageAdapter` — exactly the five seams identified when
-the engine was carved out of ``arango_cypher.nl2cypher`` (see
-``arango-sparql-py/docs/architecture/proposals/nl-engine-extraction.md``):
+:class:`QueryLanguageAdapter` — the eight seams of the language-agnostic
+engine (see
+``arango-solutions-org/arango-sparql-py/docs/architecture/proposals/nl-engine-extraction.md``):
 
 1. the target-grammar prompt section,
 2. the few-shot corpus,
@@ -69,7 +69,7 @@ class GuardrailVerdict:
 
 @runtime_checkable
 class QueryLanguageAdapter(Protocol):
-    """The five language-specific seams, as one injectable object.
+    """The eight language-specific seams, as one injectable object.
 
     ``language`` is the lowercase tag used for fenced code blocks and
     telemetry (``"cypher"``, ``"sparql"``). All other members map

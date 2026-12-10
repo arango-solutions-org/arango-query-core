@@ -45,11 +45,8 @@ SUPERTYPE_STYLES = frozenset({"MULTI_LABEL", "UNION"})
 # stray backtick or newline in the input would still escape the quote, so we
 # regex-validate first and refuse to interpolate anything that doesn't match.
 #
-# Lifted from ``arango_cypher/service.py:_COLLECTION_NAME_RE`` (introduced
-# at the ``/tenants?collection=`` boundary in the 2026-04-24 service-side
-# hardening sprint) so non-service callers (notably
-# ``arango_cypher/schema_acquire.py:compute_statistics``) get the same
-# guarantee without re-importing service-internal symbols.
+# Shared across all consumers (service endpoints, schema acquisition,
+# transpilers) so collection-name validation lives in one place.
 COLLECTION_NAME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,255}$")
 
 
@@ -262,8 +259,7 @@ def mapping_from_wire_dict(
     harness) produces an identically-keyed bundle.
 
     The ``metadata`` field passes through unchanged; ``owl_turtle`` is
-    intentionally *not* read here (the existing wire contract never
-    carried it — see `docs/python_prd.md` §14 open item).
+    intentionally *not* read here (the wire contract does not carry it).
 
     Pair this helper with :func:`mapping_hash` (below): round-tripping a
     wire dict through ``mapping_from_wire_dict`` and hashing the result

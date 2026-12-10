@@ -57,10 +57,9 @@ def safe_execute(
     admin_bypass: bool = False,
     bypass_reason: str = "",
 ) -> tuple[Any, dict[str, Any]]:
-    """Layer 6 — execute AQL only after Layer 5 has certified the plan.
+    """Execute AQL only after the injected plan ``validator`` certifies it.
 
-    Implements the contract from ``docs/multitenant_prd.md`` §9 / Wave 7
-    part 4. The bind-var spread order is load-bearing:
+    The bind-var spread order is load-bearing:
 
     .. code-block:: python
 
@@ -135,11 +134,10 @@ def explain_aql(
     the planner error — short enough to paste back into a retry prompt,
     and stripped of stack traces, HTTP payloads, and sensitive detail.
 
-    This is the hook WP-25.3 uses to catch semantic errors
-    (non-existent collections/properties, invalid traversal directions)
-    that ANTLR's grammar-only check happily waves through.  We never
-    execute the query — the ``explain`` endpoint only plans it, so there
-    is no cost to row materialization.
+    This hook catches semantic errors (non-existent collections/properties,
+    invalid traversal directions) that grammar-only checks wave through. We
+    never execute the query — the ``explain`` endpoint only plans it, so
+    there is no cost to row materialization.
 
     Safe to call against any read-only or read-write database: the AQL
     is only planned, never run.  Caller is responsible for ensuring
