@@ -10,6 +10,12 @@ and this file must say so explicitly.
 
 ### Added
 
+- Transactional multi-statement AQL execution (`Statement`, `PlanExecutionError`,
+  `run_statements` in `arango_query_core.exec`, re-exported from the package
+  root): executes a sequence of `AqlQuery` statements in one stream transaction,
+  feeding each statement's rows into the next via `input_param`, committing on
+  success, and aborting with a chained `PlanExecutionError` on any step or
+  commit failure (#21).
 - **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
   cannot answer from the schema shown (#12).** Off by default: prompts are
   byte-identical and behaviour is unchanged; `NLResult` gains one field,
