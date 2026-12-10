@@ -9,7 +9,6 @@ on their own.
 from __future__ import annotations
 
 import os
-import warnings
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -389,6 +388,9 @@ def get_llm_provider() -> LLMProvider | None:
 
     Returns ``None`` when no API key is available for the chosen
     provider (or for any provider, in auto-detect mode).
+
+    Raises :class:`ValueError` when ``LLM_PROVIDER`` is set to a non-empty
+    value other than ``openai``, ``openrouter``, or ``anthropic``.
     """
     explicit = os.environ.get("LLM_PROVIDER", "").lower().strip()
     if explicit == "openrouter":
@@ -400,6 +402,10 @@ def get_llm_provider() -> LLMProvider | None:
     if explicit == "anthropic":
         anthropic_provider = AnthropicProvider()
         return anthropic_provider if anthropic_provider.api_key else None
+    if explicit:
+        raise ValueError(
+            f"Unknown LLM_PROVIDER={explicit!r}; expected one of: 'openai', 'openrouter', 'anthropic'"
+        )
 
     has_openai = bool(os.environ.get("OPENAI_API_KEY", ""))
     has_openrouter = bool(os.environ.get("OPENROUTER_API_KEY", ""))
@@ -411,20 +417,3 @@ def get_llm_provider() -> LLMProvider | None:
     if has_anthropic:
         return AnthropicProvider()
     return None
-
-
-def _get_default_provider() -> LLMProvider | None:
-    """Deprecated alias of :func:`get_llm_provider`, kept for consumers that import it.
-
-    arango-cypher-py checkouts before arango-cypher#113 import this name, so
-    removing it breaks ``import arango_cypher`` there. Remove it only as
-    ``tests/test_consumer_contract.py`` allows (``PRE_CYPHER_113``). Unlike the
-    removed original, it does not memoise: it reads the environment on each
-    call, as the public function does.
-    """
-    warnings.warn(
-        "_get_default_provider is deprecated; call arango_query_core.nl.get_llm_provider() instead",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return get_llm_provider()

@@ -1,12 +1,11 @@
 """Every name a consumer imports from this package still imports.
 
 The public surface is wider than ``__all__``: the consumers' non-test code
-imports the names below, one of them underscore-prefixed, and older consumer
-checkouts import two more (``PRE_CYPHER_113``). Removing or renaming one breaks
-that consumer at import, on its next install inside its version band, with no
-pin change on its side. So a name leaves these tables only after the consumer
-has stopped importing it, and a private name stays importable (as a deprecated
-alias if need be) for at least one release after that.
+imports the names below, one of them underscore-prefixed. Removing or renaming
+one breaks that consumer at import, on its next install inside its version band,
+with no pin change on its side. So a name leaves this table only after the
+consumer has stopped importing it, and a private name stays importable (as a
+deprecated alias if need be) for at least one release after that.
 
 ``CONSUMER_CONTRACT`` was built by parsing, with ``ast``, every non-test ``.py``
 file on the ``main`` branch of arango-cypher-py (``a8e2049``), arango-sparql-py
@@ -16,11 +15,7 @@ that search before deleting or renaming any name here.
 
 from __future__ import annotations
 
-import warnings
-
 import pytest
-
-from arango_query_core.nl import OpenAIProvider, get_llm_provider
 
 CYPHER, SPARQL, CDF = "arango-cypher-py", "arango-sparql-py", "contextual-data-fabric"
 
@@ -95,45 +90,14 @@ CONSUMER_CONTRACT: dict[tuple[str, str], tuple[str, ...]] = {
     ("arango_query_core.nl.synthbank", "ShapeTemplate"): (CYPHER,),
 }
 
-#: Imported by arango-cypher-py before arango-cypher#113 (merged 2026-11-23), so
-#: its checkouts from before then still import them. Per the rule above, keep
-#: them through 0.2.11; the first release after that may drop them.
-PRE_CYPHER_113: tuple[tuple[str, str], ...] = (
-    ("arango_query_core.nl.fewshot", "_NoopRetriever"),
-    ("arango_query_core.nl.providers", "_get_default_provider"),
-)
 
-IMPORTED: dict[tuple[str, str], tuple[str, ...]] = {
-    **CONSUMER_CONTRACT,
-    **{pair: (f"{CYPHER} before arango-cypher#113",) for pair in PRE_CYPHER_113},
-}
-
-
-@pytest.mark.parametrize(("module", "name"), sorted(IMPORTED), ids=lambda v: v)
+@pytest.mark.parametrize(("module", "name"), sorted(CONSUMER_CONTRACT), ids=lambda v: v)
 def test_consumer_imported_name_still_imports(module: str, name: str) -> None:
-    consumers = ", ".join(IMPORTED[(module, name)])
+    consumers = ", ".join(CONSUMER_CONTRACT[(module, name)])
     try:
         exec(f"from {module} import {name}", {})
     except ImportError as exc:
         pytest.fail(f"`from {module} import {name}` fails, and {consumers} imports it: {exc}")
-
-
-def test_get_default_provider_is_a_deprecated_alias(monkeypatch: pytest.MonkeyPatch) -> None:
-    from arango_query_core.nl.providers import _get_default_provider
-
-    for key in ("LLM_PROVIDER", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY"):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    with pytest.warns(DeprecationWarning, match="get_llm_provider"):
-        provider = _get_default_provider()
-    assert isinstance(provider, OpenAIProvider)
-    assert type(provider) is type(get_llm_provider())
-
-    monkeypatch.delenv("OPENAI_API_KEY")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        # Re-reads the environment on each call, like the public function.
-        assert _get_default_provider() is None
 
 
 def test_public_replacements_for_consumer_internals() -> None:

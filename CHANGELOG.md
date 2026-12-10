@@ -8,6 +8,22 @@ bumps may break the API and this file must say so explicitly.
 
 ## [0.2.14] - 2026-12-10
 
+### Changed (breaking — 0.3.0)
+
+- **`PropertyInfo.type` now defaults to `""` instead of `"string"`** when a
+  mapping entry declares no `type` (or sets `"type": None`) (#19). Callers
+  must not treat an undeclared type as a string; matches `PropertyInfo.role`
+  and `PropertyInfo.encoding`.
+- **`get_llm_provider()` raises `ValueError` on unrecognized `LLM_PROVIDER`**
+  instead of silently falling through to API-key auto-detection; accepted
+  values remain `'openai'`, `'openrouter'`, and `'anthropic'` (refs #26 C-5).
+
+### Removed (breaking — 0.3.0)
+
+- Removed the deprecated `arango_query_core.nl.providers._get_default_provider`
+  alias (and the `PRE_CYPHER_113` compatibility entries in
+  `tests/test_consumer_contract.py`); call `arango_query_core.nl.get_llm_provider()`.
+
 ### Added
 
 - Public exports for previously private symbols used by consumers:
