@@ -238,6 +238,7 @@ class LabelIndex:
         instruction: str,
         id_prefix: str = "",
         id_suffix: str = "",
+        show_labels: bool = True,
     ) -> str:
         """Render a generic "known entities" prompt block for *question*.
 
@@ -252,6 +253,11 @@ class LabelIndex:
         ``grammar_prompt_section`` (not ``FewShotIndex``'s header) owns
         target-specific wording.
 
+        ``show_labels`` (default ``True``) controls whether each bullet
+        prints the quoted match labels (``— "…"``). Pass ``False`` when
+        ``id`` itself is the literal the model must emit and printing
+        the match labels would give the model a second string to copy.
+
         Every rendered label is sanitized (control chars stripped to
         spaces, length-capped) so a maliciously-labeled instance cannot
         break the prompt-block structure (T-07.3-01).
@@ -261,8 +267,12 @@ class LabelIndex:
             return ""
         lines = [header, instruction, ""]
         for e in matches:
-            labels = " / ".join(sorted(_sanitize_label(lab) for lab in e.labels))
-            lines.append(f'- {id_prefix}{e.id}{id_suffix} — "{labels}" ({e.type or "?"})')
+            type_tag = e.type or "?"
+            if show_labels:
+                labels = " / ".join(sorted(_sanitize_label(lab) for lab in e.labels))
+                lines.append(f'- {id_prefix}{e.id}{id_suffix} — "{labels}" ({type_tag})')
+            else:
+                lines.append(f"- {id_prefix}{e.id}{id_suffix} ({type_tag})")
         return "\n".join(lines)
 
 

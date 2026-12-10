@@ -17,6 +17,22 @@ and this file must say so explicitly.
   `max_retries`; the loop ends as soon as the failing kind exhausts its own
   budget (at most `1 + max_retries + max_execution_retries` calls). `None` (the
   default) keeps the single shared `max_retries` budget (#24).
+- `FewShotIndex.from_corpus_files(..., strict=False)`: pass `strict=True` to
+  raise on missing/unreadable corpus files or malformed YAML instead of skipping
+  them (refs #26 C-4).
+- Mapping contract (`mapping.py`) and `owl_turtle` round-trip support optional
+  `labelsField` on `LABEL`-style entities (multi-label LPG nodes carrying both
+  `typeField`/`typeValue` and a labels array; omitted when absent) (#20).
+- Transactional multi-statement AQL execution (`Statement`, `PlanExecutionError`,
+  `run_statements` in `arango_query_core.exec`, re-exported from the package
+  root): executes a sequence of `AqlQuery` statements in one stream transaction,
+  feeding each statement's rows into the next via `input_param`, committing on
+  success, and aborting with a chained `PlanExecutionError` on any step or
+  commit failure (#21).
+- `LabelIndex.format_prompt_section(..., show_labels=True)`: pass
+  `show_labels=False` to omit the quoted match labels (`— "…"`) and render
+  `- {id_prefix}{id}{id_suffix} ({type})`. The default (`True`) keeps existing
+  output byte-identical (#13).
 - **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
   cannot answer from the schema shown (#12).** Off by default: prompts are
   byte-identical and behaviour is unchanged; `NLResult` gains one field,
@@ -31,6 +47,33 @@ and this file must say so explicitly.
   a corrected query, or decline if the question cannot be answered from this
   schema." The word "decline" in prose or inside a query block is not a
   decline. Callers can now tell a principled refusal from a failed translation.
+
+### Fixed
+
+- `MappingResolver.resolve_properties`, `resolve_indexes`, and `has_vci` now use
+  the same case- and separator-insensitive fallback (and `AMBIGUOUS_MAPPING`
+  check) as `resolve_entity` and `resolve_relationship` (refs #26 C-2).
+- Malformed mapping wire inputs (`metadata: None`, non-dict entity or
+  relationship entries) now fall back cleanly or raise
+  `CoreError(INVALID_MAPPING)` instead of `AttributeError` (refs #26 C-11).
+- `_BaseChatProvider._chat` raises `ValueError` naming `refusal` or
+  `finish_reason` when an OpenAI-compatible response carries `content: null`,
+  and `NLQueryEngine.generate` treats non-string provider content as a failed
+  attempt instead of crashing with `AttributeError` (refs #26 C-3).
+- `_BaseChatProvider` strips trailing slashes from `base_url`, matching
+  `AnthropicProvider` (refs #26 C-12).
+- `FewShotIndex.from_corpus_files` logs missing or malformed corpus files at
+  `WARNING` instead of `INFO` (refs #26 C-4).
+- `postcondition_prompt_sections` logs a `WARNING` naming the check's `code`
+  when `prompt_section()` raises (refs #26 C-13).
+- `mapping_to_turtle` no longer expands conceptual `subtypes` when a `UNION`
+  entity explicitly declares `"members": []` (only falls back to `subtypes` when
+  `members` is absent, matching `MappingResolver._declared_members`) (#22).
+- `mapping_to_turtle` emits valid OWL/Turtle for union relationship endpoints
+  (`owl:unionOf ( :A :B )`), escapes string literals (`\"`, `\\`, newlines), and
+  rejects invalid local names with `CoreError(INVALID_MAPPING)`; both
+  `turtle_to_mapping` and `parse_owl_with_rdflib` now round-trip union
+  object-property domains and ranges (refs #26 C-1).
 
 ## [0.2.13] - 2026-12-07
 

@@ -207,3 +207,26 @@ examples:
     top = index.retrieve("how many movies came out after 2000?", k=1)
     assert top and top[0][1] == "Q_MOVIES"
     assert index.format_prompt_section("anything") == ""
+
+
+def test_from_corpus_files_warns_on_missing_or_malformed_and_strict_raises(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#26 C-4: missing/malformed corpora log at WARNING and raise under strict=True."""
+    import logging
+
+    missing = tmp_path / "does_not_exist.yml"
+    broken = _write_corpus(tmp_path, "broken.yml", "examples: [unterminated\n")
+
+    with caplog.at_level(logging.WARNING):
+        idx = FewShotIndex.from_corpus_files([missing, broken], mode="bm25")
+    assert idx.examples == []
+    assert str(missing) in caplog.text
+    assert str(broken) in caplog.text
+
+    import yaml
+
+    with pytest.raises(FileNotFoundError):
+        FewShotIndex.from_corpus_files([missing], mode="bm25", strict=True)
+    with pytest.raises(yaml.YAMLError):
+        FewShotIndex.from_corpus_files([broken], mode="bm25", strict=True)
