@@ -6,7 +6,7 @@ All notable changes to `arango-query-core` are documented here, per
 policy: patch (`0.2.x`) releases stay backwards-compatible; pre-1.0, **minor**
 bumps may break the API and this file must say so explicitly.
 
-## [0.2.14] - 2026-12-10
+## [Unreleased]
 
 ### Changed (breaking — 0.3.0)
 
@@ -23,6 +23,8 @@ bumps may break the API and this file must say so explicitly.
 - Removed the deprecated `arango_query_core.nl.providers._get_default_provider`
   alias (and the `PRE_CYPHER_113` compatibility entries in
   `tests/test_consumer_contract.py`); call `arango_query_core.nl.get_llm_provider()`.
+
+## [0.2.14] - 2026-12-10
 
 ### Added
 
