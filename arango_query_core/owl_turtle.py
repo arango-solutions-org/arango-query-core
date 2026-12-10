@@ -10,7 +10,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .errors import CoreError
 from .mapping import MappingBundle, MappingSource
+
+_LOCAL_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 _PREFIXES = """\
 @prefix : <http://arangodb.com/schema/hybrid#> .
@@ -20,6 +23,44 @@ _PREFIXES = """\
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix phys: <http://arangodb.com/schema/physical#> .
 """
+
+
+def _require_local_name(value: Any, *, kind: str) -> str:
+    """Validate that *value* is a safe unescaped Turtle local name."""
+    if not isinstance(value, str) or not _LOCAL_NAME_RE.match(value):
+        raise CoreError(
+            f"Invalid OWL/Turtle local name for {kind}: {value!r} "
+            "(expected letters, digits, and underscores only)",
+            code="INVALID_MAPPING",
+        )
+    return value
+
+
+def _escape_literal(value: str) -> str:
+    """Escape a string for a double-quoted Turtle string literal."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
+
+
+def _unescape_literal(value: str) -> str:
+    """Inverse of :func:`_escape_literal` for double-quoted Turtle literals."""
+    return re.sub(
+        r"\\([\\\"nr])",
+        lambda m: {"\\": "\\", '"': '"', "n": "\n", "r": "\r"}[m.group(1)],
+        value,
+    )
+
+
+def _format_endpoint(endpoint: Any, *, kind: str) -> str:
+    """Format a relationship domain/range (single class or union list) as Turtle."""
+    if isinstance(endpoint, list):
+        if not endpoint:
+            raise CoreError(f"Empty {kind} list in relationship mapping", code="INVALID_MAPPING")
+        names = [_require_local_name(item, kind=kind) for item in endpoint]
+        if len(names) == 1:
+            return f":{names[0]}"
+        members = " ".join(f":{m}" for m in names)
+        return f"[ a owl:Class ; owl:unionOf ( {members} ) ]"
+    return f":{_require_local_name(endpoint, kind=kind)}"
 
 
 def mapping_to_turtle(bundle: MappingBundle) -> str:
@@ -48,33 +89,46 @@ def mapping_to_turtle(bundle: MappingBundle) -> str:
         name = entity_def.get("name", "")
         if not name:
             continue
+        _require_local_name(name, kind="entity")
         lines.append(f":{name} a owl:Class ;")
-        lines.append(f'  rdfs:label "{name}" .')
+        lines.append(f'  rdfs:label "{_escape_literal(name)}" .')
         emap = entities.get(name, {})
-        style = emap.get("style", "COLLECTION")
-        lines.append(f':{name} phys:mappingStyle "{style}" .')
+        style = str(emap.get("style", "COLLECTION"))
+        lines.append(f':{name} phys:mappingStyle "{_escape_literal(style)}" .')
         coll = emap.get("collectionName", "")
         if coll:
-            lines.append(f':{name} phys:collectionName "{coll}" .')
+            lines.append(f':{name} phys:collectionName "{_escape_literal(str(coll))}" .')
         if style == "LABEL":
             tf = emap.get("typeField", "")
             tv = emap.get("typeValue", "")
+            lf = emap.get("labelsField", "")
             if tf:
-                lines.append(f':{name} phys:typeField "{tf}" .')
+                lines.append(f':{name} phys:typeField "{_escape_literal(str(tf))}" .')
             if tv:
-                lines.append(f':{name} phys:typeValue "{tv}" .')
+                lines.append(f':{name} phys:typeValue "{_escape_literal(str(tv))}" .')
+            if lf:
+                lines.append(f':{name} phys:labelsField "{_escape_literal(str(lf))}" .')
         elif style == "LABELS" and emap.get("labelsField"):
-            lines.append(f':{name} phys:labelsField "{emap["labelsField"]}" .')
+            lines.append(f':{name} phys:labelsField "{_escape_literal(str(emap["labelsField"]))}" .')
         if style == "MULTI_LABEL":
             for annot in ("labelsField", "labelValue"):
                 if emap.get(annot):
-                    lines.append(f':{name} phys:{annot} "{emap[annot]}" .')
-        # A supertype's members are its OWL subclasses.
-        for member in emap.get("members") or entity_def.get("subtypes") or []:
+                    lines.append(f':{name} phys:{annot} "{_escape_literal(str(emap[annot]))}" .')
+        # A supertype's members are its OWL subclasses. Only fall back to
+        # conceptual subtypes when physical ``members`` is absent (``None``),
+        # matching MappingResolver._declared_members: an explicit empty list
+        # stays empty.
+        raw_members = emap.get("members")
+        members = entity_def.get("subtypes") if raw_members is None else raw_members
+        for member in members or []:
+            _require_local_name(member, kind="supertype member")
             lines.append(f":{member} rdfs:subClassOf :{name} .")
 
         for prop in entity_def.get("properties", []):
             pname = prop.get("name", "")
+            if not pname:
+                continue
+            _require_local_name(pname, kind="entity property")
             ptype = prop.get("type", "string")
             xsd = _to_xsd_type(ptype)
             lines.append(f":{pname} a owl:DatatypeProperty ;")
@@ -87,28 +141,34 @@ def mapping_to_turtle(bundle: MappingBundle) -> str:
         rtype = rel_def.get("type", "")
         if not rtype:
             continue
+        _require_local_name(rtype, kind="relationship")
         from_e = rel_def.get("fromEntity", "Any")
         to_e = rel_def.get("toEntity", "Any")
+        from_ttl = _format_endpoint(from_e, kind="relationship fromEntity")
+        to_ttl = _format_endpoint(to_e, kind="relationship toEntity")
         lines.append(f":{rtype} a owl:ObjectProperty ;")
-        lines.append(f'  rdfs:label "{rtype}" ;')
-        lines.append(f"  rdfs:domain :{from_e} ;")
-        lines.append(f"  rdfs:range :{to_e}  .")
+        lines.append(f'  rdfs:label "{_escape_literal(rtype)}" ;')
+        lines.append(f"  rdfs:domain {from_ttl} ;")
+        lines.append(f"  rdfs:range {to_ttl} .")
         rmap = relationships.get(rtype, {})
-        rstyle = rmap.get("style", "DEDICATED_COLLECTION")
-        lines.append(f':{rtype} phys:mappingStyle "{rstyle}" .')
+        rstyle = str(rmap.get("style", "DEDICATED_COLLECTION"))
+        lines.append(f':{rtype} phys:mappingStyle "{_escape_literal(rstyle)}" .')
         ecoll = rmap.get("edgeCollectionName", "")
         if ecoll:
-            lines.append(f':{rtype} phys:edgeCollectionName "{ecoll}" .')
+            lines.append(f':{rtype} phys:edgeCollectionName "{_escape_literal(str(ecoll))}" .')
         if rstyle == "GENERIC_WITH_TYPE":
             tf = rmap.get("typeField", "")
             tv = rmap.get("typeValue", "")
             if tf:
-                lines.append(f':{rtype} phys:typeField "{tf}" .')
+                lines.append(f':{rtype} phys:typeField "{_escape_literal(str(tf))}" .')
             if tv:
-                lines.append(f':{rtype} phys:typeValue "{tv}" .')
+                lines.append(f':{rtype} phys:typeValue "{_escape_literal(str(tv))}" .')
 
         for prop in rel_def.get("properties", []):
             pname = prop.get("name", "")
+            if not pname:
+                continue
+            _require_local_name(pname, kind="relationship property")
             ptype = prop.get("type", "string")
             xsd = _to_xsd_type(ptype)
             lines.append(f":{rtype}_{pname} a owl:DatatypeProperty ;")
@@ -134,7 +194,7 @@ def turtle_to_mapping(turtle: str) -> MappingBundle:
     field when it differs from the property name.
     """
     classes: dict[str, dict[str, str]] = {}
-    obj_props: dict[str, dict[str, str]] = {}
+    obj_props: dict[str, dict[str, Any]] = {}
     data_props: list[dict[str, Any]] = []
     annotations: dict[str, dict[str, str]] = {}
     subclasses: dict[str, list[str]] = {}  # supertype -> member classes (rdfs:subClassOf)
@@ -173,10 +233,16 @@ def turtle_to_mapping(turtle: str) -> MappingBundle:
             data_props.append({"name": current_subject, "domains": []})
             continue
 
-        m_union = re.match(r"rdfs:domain\s+\[.*owl:unionOf\s*\(([^)]*)\)", stripped)
+        m_union = re.match(r"rdfs:(domain|range)\s+\[.*owl:unionOf\s*\(([^)]*)\)", stripped)
         if m_union:
-            if current_kind == "dataprop" and data_props:
-                data_props[-1]["domains"].extend(re.findall(r":(\w+)", m_union.group(1)))
+            pred = m_union.group(1)
+            union_members = re.findall(r":(\w+)", m_union.group(2))
+            if pred == "domain" and current_kind == "dataprop" and data_props:
+                data_props[-1]["domains"].extend(union_members)
+            elif current_kind == "objprop" and current_subject and union_members:
+                obj_props[current_subject][pred] = (
+                    union_members[0] if len(union_members) == 1 else union_members
+                )
             continue
 
         m_domain = re.match(r"rdfs:domain\s+:(\w+)", stripped)
@@ -207,10 +273,10 @@ def turtle_to_mapping(turtle: str) -> MappingBundle:
             "attributeName",
             "labelValue",
         ):
-            m_a = re.match(rf':(\w+)\s+phys:{annot}\s+"([^"]+)"', stripped)
+            m_a = re.match(rf':(\w+)\s+phys:{annot}\s+"((?:[^"\\]|\\.)*)"', stripped)
             if m_a:
                 subject = m_a.group(1)
-                val = m_a.group(2)
+                val = _unescape_literal(m_a.group(2))
                 annotations.setdefault(subject, {})[annot] = val
 
     entities_cs: list[dict[str, Any]] = []
@@ -233,6 +299,8 @@ def turtle_to_mapping(turtle: str) -> MappingBundle:
         if style == "LABEL":
             pm_entry["typeField"] = ann.get("typeField", "type")
             pm_entry["typeValue"] = ann.get("typeValue", name)
+            if ann.get("labelsField"):
+                pm_entry["labelsField"] = ann["labelsField"]
         elif style == "LABELS":
             pm_entry["labelsField"] = ann.get("labelsField", "labels")
         if style == "MULTI_LABEL":

@@ -50,7 +50,7 @@ class _BaseChatProvider:
         extra_headers: dict[str, str] | None = None,
     ) -> None:
         self.api_key = api_key
-        self.base_url = base_url
+        self.base_url = base_url.rstrip("/")
         self.model = model
         self.temperature = temperature
         self.timeout = timeout
@@ -84,7 +84,14 @@ class _BaseChatProvider:
         )
         resp.raise_for_status()
         data = resp.json()
-        content = data["choices"][0]["message"]["content"]
+        choice = data["choices"][0]
+        message = choice.get("message") or {}
+        content = message.get("content")
+        if not isinstance(content, str):
+            refusal = message.get("refusal")
+            finish = choice.get("finish_reason")
+            detail = f"refusal={refusal!r}" if refusal else f"finish_reason={finish!r}"
+            raise ValueError(f"LLM provider returned non-string content ({detail})")
         usage = data.get("usage", {}) or {}
         details = usage.get("prompt_tokens_details") or {}
         cached = 0
