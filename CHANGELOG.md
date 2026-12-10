@@ -16,6 +16,10 @@ and this file must say so explicitly.
   feeding each statement's rows into the next via `input_param`, committing on
   success, and aborting with a chained `PlanExecutionError` on any step or
   commit failure (#21).
+- `LabelIndex.format_prompt_section(..., show_labels=True)`: pass
+  `show_labels=False` to omit the quoted match labels (`— "…"`) and render
+  `- {id_prefix}{id}{id_suffix} ({type})`. The default (`True`) keeps existing
+  output byte-identical (#13).
 - **`NLQueryEngine(allow_decline=True)`: the model may decline a question it
   cannot answer from the schema shown (#12).** Off by default: prompts are
   byte-identical and behaviour is unchanged; `NLResult` gains one field,
