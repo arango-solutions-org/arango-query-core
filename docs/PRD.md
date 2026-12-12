@@ -58,8 +58,9 @@ It ships two things:
   (`arango_query_core.nl`), not by minting a second artifact.
 - **PyPI publication.** Published on PyPI since v0.1.0 (2026-07-17).
   Breaking API changes ship only on minor (`0.x.0`) bumps with explicit
-  changelog notices; patch releases (`0.2.x`) stay backwards-compatible
-  because the transpilers declare `0.2.x` version ranges (see §6).
+  changelog notices; patch releases within a minor line stay
+  backwards-compatible because the transpilers declare one minor line as
+  their version range (`>=0.3.0,<0.4.0` today; see §6).
 - **Behavioral reference.** The code was seeded verbatim from
   arango-cypher-py @ `5a1392b`; that repo's NL eval suite is the
   non-regression gate for the re-point.
@@ -68,7 +69,8 @@ It ships two things:
   grounding (8) joined `QueryLanguageAdapter` as unconditionally called
   methods alongside caller-supplied postconditions (`nl.postconditions`),
   `nl.synthbank`, and `DenseRetriever` (`dense` extra). All three
-  consumers now run on the 0.2.x line.
+  consumers moved onto the 0.2.x line, and onto 0.3.x with the 0.3.0
+  breaking release (2026-12-10).
 
 ## 2. Problem statement
 
@@ -171,17 +173,19 @@ to prevent a three-way fork.
 ## 6. Versioning & release policy
 
 - **Consumer pinning.** `contextual-data-fabric` pins exact versions
-  (CC-9) and re-runs its golden/eval suites on every bump. The two
-  transpilers (`arango-cypher-py` and `arango-sparql-py`) declare
-  `>=0.2.x,<0.3.0` version bands in `pyproject.toml`, setting the floor
-  deliberately when adopting a new feature and taking newer `0.2.x`
-  patch releases automatically on install.
-- **Compatibility rule.** Because consumers take `0.2.x` patch releases
-  without a pin change, a patch release must **not** break existing
-  behavior or remove any name consumers import (enforced by
-  `tests/test_consumer_contract.py`). Behavior-changing or breaking
+  (CC-9; `deploy/pins/`, `==0.3.0` today) and re-runs its golden/eval
+  suites on every bump. The two transpilers (`arango-cypher-py` and
+  `arango-sparql-py`) declare one minor line as their version band in
+  `pyproject.toml` (`>=0.3.0,<0.4.0` today), setting the floor
+  deliberately when adopting a new feature and taking newer patch
+  releases in that line automatically on install.
+- **Compatibility rule.** Because consumers take patch releases within
+  their minor line without a pin change, a patch release must **not**
+  break existing behavior or remove any name consumers import (enforced
+  by `tests/test_consumer_contract.py`). Behavior-changing or breaking
   updates ship on minor (`0.x.0`) releases with explicit breaking notes
-  in `CHANGELOG.md`.
+  in `CHANGELOG.md`, and each consumer adopts one by moving its band (as
+  all three did for 0.3.0).
 - **Releases.** Tag releases `vX.Y.Z`; maintain `CHANGELOG.md`
   (Keep-a-Changelog style). Published on PyPI since v0.1.0 (2026-07-17).
 
@@ -189,10 +193,10 @@ to prevent a three-way fork.
 
 See [`CHANGELOG.md`](../CHANGELOG.md) for the release history. All three
 consumers (`arango-cypher-py`, `arango-sparql-py`, and
-`contextual-data-fabric`) run on `arango-query-core` 0.2.x with ruff,
+`contextual-data-fabric`) run on `arango-query-core` 0.3.0 with ruff,
 mypy, and pytest green in CI.
 
-## 8. Roadmap (extraction steps 1–4)
+## 8. Roadmap (extraction steps 1–4, then the 0.3.x move)
 
 1. ~~Carve `arango-query-core` into its own repo/distribution.~~ ✅
 2. ~~Re-point `nl2cypher` (`arango-cypher-py`) at this core on 0.2.x
@@ -202,10 +206,12 @@ mypy, and pytest green in CI.
 4. ~~Hand `contextual-data-fabric` WP-D1 the shared `NLQueryEngine` +
    adapter pins.~~ ✅
 
-Later: adopt the shared `MappingBundle` in `arango-sparql-py` (or record
-the deliberate fork in an ADR), and migrate consumers onto the `0.3.x`
-band (now shipped with `PropertyInfo.type` defaulting to `""`, strict
-`LLM_PROVIDER` validation, and removal of `PRE_CYPHER_113` aliases).
+5. ~~Move all three consumers onto the 0.3.x band (`PropertyInfo.type`
+   defaulting to `""`, strict `LLM_PROVIDER` validation, removal of the
+   `PRE_CYPHER_113` aliases).~~ ✅
+
+Later: adopt the shared `MappingBundle` in `arango-sparql-py`, or record
+the deliberate fork in an ADR.
 
 ## 9. Risks
 
