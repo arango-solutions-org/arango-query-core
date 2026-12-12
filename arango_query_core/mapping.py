@@ -228,6 +228,16 @@ def _property_encoding(owner: str, name: str, raw: Any) -> str:
     return encoding
 
 
+def _require_dict(entry: Any, kind: str, key: str) -> JsonObj:
+    """*entry* when it is a dict; ``INVALID_MAPPING`` naming *kind* and *key* otherwise."""
+    if not isinstance(entry, dict):
+        raise CoreError(
+            f"Malformed {kind} mapping for {key!r}: expected dict, got {type(entry).__name__}",
+            code="INVALID_MAPPING",
+        )
+    return entry
+
+
 @dataclass(frozen=True)
 class MappingSource:
     kind: Literal["explicit", "heuristic", "schema_analyzer_export", "owl_turtle"]
@@ -302,12 +312,8 @@ def mapping_hash(mapping: MappingBundle | JsonObj | Any) -> str:
     """
     cs: Any
     pm: Any
-    if isinstance(mapping, MappingBundle):
-        cs = mapping.conceptual_schema
-        pm = mapping.physical_mapping
-    elif hasattr(mapping, "conceptual_schema"):
-        # Duck-typed bundle (e.g. a sister project's MappingBundle
-        # mirror) — getattr keeps mypy happy about the dict arm above.
+    if hasattr(mapping, "conceptual_schema"):
+        # A MappingBundle, or a duck-typed mirror of one (a sister project's).
         cs = getattr(mapping, "conceptual_schema", None)
         pm = getattr(mapping, "physical_mapping", None)
     elif isinstance(mapping, dict):
@@ -379,30 +385,21 @@ class MappingResolver:
                 f"keys {sorted(candidates)}; spell it exactly to disambiguate",
                 code="AMBIGUOUS_MAPPING",
             )
-        resolved = table.get(candidates[0])
-        if not isinstance(resolved, dict):
-            raise CoreError(
-                f"Malformed {kind} mapping for {candidates[0]!r}: expected dict, "
-                f"got {type(resolved).__name__}",
-                code="INVALID_MAPPING",
-            )
-        return resolved
+        return _require_dict(table.get(candidates[0]), kind, candidates[0])
+
+    def _table(self, table_key: str) -> dict[str, Any] | None:
+        """``physical_mapping[table_key]`` when it is a dict, else ``None``."""
+        pm = self.bundle.physical_mapping
+        table = pm.get(table_key) if isinstance(pm, dict) else None
+        return table if isinstance(table, dict) else None
 
     def _lookup_table(self, wanted: str, *, table_key: str, norm_kind: str) -> JsonObj | None:
         """Exact then case/separator-insensitive lookup in ``physical_mapping[table_key]``."""
-        pm = self.bundle.physical_mapping
-        table = pm.get(table_key) if isinstance(pm, dict) else None
-        if not isinstance(table, dict):
+        table = self._table(table_key)
+        if table is None:
             return None
         if wanted in table:
-            entry = table[wanted]
-            if not isinstance(entry, dict):
-                raise CoreError(
-                    f"Malformed {norm_kind} mapping for {wanted!r}: expected dict, "
-                    f"got {type(entry).__name__}",
-                    code="INVALID_MAPPING",
-                )
-            return entry
+            return _require_dict(table[wanted], norm_kind, wanted)
         index = self._norm_index_cache.get(table_key)
         if index is None:
             index = self._build_norm_index(table)
@@ -421,9 +418,7 @@ class MappingResolver:
         found = self._lookup_table(wanted, table_key=table_key, norm_kind=norm_kind)
         if found is not None:
             return found
-        pm = self.bundle.physical_mapping
-        raw_table = pm.get(table_key) if isinstance(pm, dict) else None
-        table: dict[str, Any] = raw_table if isinstance(raw_table, dict) else {}
+        table = self._table(table_key) or {}
         catch_all = table.get(CATCH_ALL_KEY)
         if isinstance(catch_all, dict):
             return catch_all
@@ -496,9 +491,9 @@ class MappingResolver:
                     indexed=bool(meta.get("indexed", False)),
                     required=bool(meta.get("required", False)),
                     description=meta.get("description", ""),
-                    sentinel_values=tuple(str(s) for s in sentinels) if sentinels else (),
+                    sentinel_values=tuple(str(s) for s in sentinels),
                     numeric_like=bool(meta.get("numericLike") or meta.get("numeric_like")),
-                    sample_values=tuple(str(s) for s in samples) if samples else (),
+                    sample_values=tuple(str(s) for s in samples),
                     role=str(meta.get("role") or ""),
                     encoding=_property_encoding(label_or_type, name, meta.get("encoding")),
                 )
@@ -814,12 +809,8 @@ class MappingResolver:
             return []
         seen: set[str] = set()
         result: list[str] = []
-        for rtype, rmap in rels.items():
-            if not isinstance(rmap, dict):
-                raise CoreError(
-                    f"Malformed relationship mapping for {rtype!r}: expected dict, got {type(rmap).__name__}",
-                    code="INVALID_MAPPING",
-                )
+        for rtype, raw in rels.items():
+            rmap = _require_dict(raw, "relationship", rtype)
             ec = rmap.get("edgeCollectionName") or rmap.get("collectionName", "")
             if isinstance(ec, str) and ec and ec not in seen:
                 seen.add(ec)
@@ -844,10 +835,6 @@ class MappingResolver:
 
         Includes cardinality statistics when available in the bundle metadata.
         """
-        stats = self._get_stats()
-        entity_stats = stats.get("entities", {})
-        rel_stats_map = stats.get("relationships", {})
-
         entities: list[JsonObj] = []
         for label in self.all_entity_labels():
             emap = self.resolve_entity(label)
@@ -873,9 +860,9 @@ class MappingResolver:
                 ent["typeValue"] = emap.get("typeValue", "")
             if emap.get("labelsField"):
                 ent["labelsField"] = emap["labelsField"]
-            est = entity_stats.get(label, {})
-            if isinstance(est, dict) and "estimated_count" in est:
-                ent["estimatedCount"] = est["estimated_count"]
+            count = self.estimated_count(label)
+            if count is not None:
+                ent["estimatedCount"] = count
             entities.append(ent)
 
         relationships: list[JsonObj] = []
@@ -906,14 +893,14 @@ class MappingResolver:
                 rel_entry["typeValue"] = rmap.get("typeValue", "")
             if rmap.get("edgeCount") is not None:
                 rel_entry["edgeCount"] = rmap["edgeCount"]
-            rs = rel_stats_map.get(rtype, {})
-            if isinstance(rs, dict) and rs.get("edge_count"):
+            rs = self.relationship_stats(rtype)
+            if rs is not None and rs.edge_count:
                 rel_entry["statistics"] = {
-                    "edgeCount": rs.get("edge_count", 0),
-                    "avgOutDegree": rs.get("avg_out_degree", 0),
-                    "avgInDegree": rs.get("avg_in_degree", 0),
-                    "cardinalityPattern": rs.get("cardinality_pattern", "N:M"),
-                    "selectivity": rs.get("selectivity", 1.0),
+                    "edgeCount": rs.edge_count,
+                    "avgOutDegree": rs.avg_out_degree,
+                    "avgInDegree": rs.avg_in_degree,
+                    "cardinalityPattern": rs.cardinality_pattern,
+                    "selectivity": rs.selectivity,
                 }
             relationships.append(rel_entry)
 

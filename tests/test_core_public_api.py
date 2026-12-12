@@ -237,6 +237,11 @@ def test_explain_aql_success_error_dict_and_exception_summary() -> None:
     assert len(msg3) == 500
     assert msg3.endswith("...")
 
+    # The server's error dict is cut the same way: one line, "..." marking a cut.
+    long_dict = {"error": True, "errorMessage": "planner: " + "y" * 600 + "\ndetail"}
+    ok4, msg4 = explain_aql(_FakeDb(_FakeAql(explain_result=long_dict)), "BAD")
+    assert ok4 is False and "\n" not in msg4 and len(msg4) == 500 and msg4.endswith("...")
+
 
 # ── MappingResolver helpers & statistics ────────────────────────────────────
 
@@ -402,3 +407,36 @@ def test_cached_few_shot_index_memoizes_per_path_and_mode(tmp_path: Path) -> Non
         assert idx1.examples == [("find users", "SELECT 1")]
     finally:
         cached_few_shot_index.cache_clear()
+
+
+def test_schema_summary_reports_the_same_statistics_as_the_resolver_methods() -> None:
+    """schema_summary read the raw statistics itself, so a stored "12" reached
+    the summary as text while estimated_count() gave 12; it now asks the methods."""
+    bundle = MappingBundle(
+        conceptual_schema={
+            "entities": [{"name": "Person", "properties": []}],
+            "relationships": [{"type": "KNOWS", "fromEntity": "Person", "toEntity": "Person"}],
+        },
+        physical_mapping={
+            "entities": {"Person": {"style": "COLLECTION", "collectionName": "persons"}},
+            "relationships": {"KNOWS": {"style": "DEDICATED_COLLECTION", "edgeCollectionName": "knows"}},
+        },
+        metadata={
+            "statistics": {
+                "entities": {"Person": {"estimated_count": "12"}},
+                "relationships": {"KNOWS": {"edge_count": "30", "avg_out_degree": "2.5"}},
+            }
+        },
+    )
+    r = MappingResolver(bundle)
+    summary = r.schema_summary()
+    assert summary["entities"][0]["estimatedCount"] == r.estimated_count("Person") == 12
+    rs = r.relationship_stats("KNOWS")
+    assert rs is not None
+    assert summary["relationships"][0]["statistics"] == {
+        "edgeCount": 30,
+        "avgOutDegree": 2.5,
+        "avgInDegree": 0.0,
+        "cardinalityPattern": "N:M",
+        "selectivity": 1.0,
+    }

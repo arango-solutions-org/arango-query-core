@@ -86,10 +86,10 @@ def _fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
 
 
-def _long_words(text: str) -> list[str]:
-    """The words of ``text`` of :data:`_SHORT` characters or more, accent-folded
-    and split on any non-letter — one rule for the question and the labels."""
-    return [w for w in re.findall(r"[^\W_]+", _fold(text)) if len(w) >= _SHORT]
+def _long_words(folded: str) -> list[str]:
+    """The words of already-:func:`_fold`-ed text of :data:`_SHORT` characters
+    or more, split on any non-letter — one rule for the question and the labels."""
+    return [w for w in re.findall(r"[^\W_]+", folded) if len(w) >= _SHORT]
 
 
 # C0 control chars (0x00-0x1F) + DEL (0x7F), including \n and \r — a
@@ -172,7 +172,7 @@ def _token_substring_retrieve(
     old ``if hits:`` guard dropped it before ``k`` was ever applied).
     """
     ql = _fold(question)
-    q_tokens = {t for t in _long_words(question) if t not in _STOP}
+    q_tokens = {t for t in _long_words(ql) if t not in _STOP}
     q_short = _short_words(question)
     scored: list[tuple[int, int, _T]] = []
     for item in items:
@@ -180,7 +180,7 @@ def _token_substring_retrieve(
         best_len = 999
         for lab in get_labels(item):
             labl = _fold(lab)
-            lab_words = _long_words(lab)
+            lab_words = _long_words(labl)
             # A label made only of stop words ("The Who") keeps them, or it could never match.
             lab_tokens = [t for t in lab_words if t not in _STOP] or lab_words
             h = sum(1 for t in lab_tokens if t in ql)

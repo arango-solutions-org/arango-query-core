@@ -229,8 +229,9 @@ def explain_aql(
         return False, _summarize_explain_error(exc)
 
     if isinstance(result, dict) and result.get("error"):
-        msg = str(result.get("errorMessage") or result.get("error") or "EXPLAIN failed")
-        return False, msg[:500]
+        return False, _one_short_line(
+            str(result.get("errorMessage") or result.get("error") or "EXPLAIN failed")
+        )
     return True, ""
 
 
@@ -241,9 +242,10 @@ def _summarize_explain_error(exc: BaseException) -> str:
     whose ``str()`` can include multi-line HTTP payloads and stack frames.
     We strip to the most informative line for LLM feedback.
     """
-    msg = str(exc) or exc.__class__.__name__
-    msg = msg.splitlines()[0] if "\n" in msg else msg
-    msg = msg.strip()
-    if len(msg) > 500:
-        msg = msg[:497] + "..."
-    return msg
+    return _one_short_line(str(exc) or exc.__class__.__name__)
+
+
+def _one_short_line(msg: str) -> str:
+    """The first line of *msg*, stripped and capped at 500 characters (``...`` marks a cut)."""
+    first = (msg.splitlines() or [""])[0].strip()
+    return first if len(first) <= 500 else first[:497] + "..."

@@ -6,6 +6,48 @@ All notable changes to `arango-query-core` are documented here, per
 policy: patch (`0.x.y`) releases stay backwards-compatible; pre-1.0, **minor**
 bumps may break the API and this file must say so explicitly.
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+
+- **`parse_owl_with_rdflib` keeps every mapping style that `turtle_to_mapping`
+  keeps.** On the same Turtle it dropped a `UNION` supertype entirely (it has
+  no collection) and lost `MULTI_LABEL`'s `labelValue`, the conceptual
+  `subtypes` that supertypes resolve through, and `GENERIC_WITH_TYPE`'s
+  `typeField`/`typeValue`. Both readers now build entries with one builder,
+  so the rdflib reader also applies the line reader's per-style defaults
+  (for example a `LABEL` class without `phys:typeValue` gets its own name)
+  and keeps `typeField`, `typeValue` and `labelsField` only on the styles
+  that use them. An ontology without `phys:` annotations still gives an
+  empty physical mapping.
+- **Few-shot (BM25) retrieval folds accents.** Its tokenizer split
+  "Zürich" into "z" and "rich", so an example mentioning Zürich never
+  matched a question saying Zurich, and dropped non-Latin words. It now uses
+  grounding's accent folding (0.2.12); an identifier such as `FIN_METRIC`
+  stays one token. Example rankings can change for questions with accented
+  or non-Latin words.
+- **`NLQueryEngine.generate` raises `ValueError` for a negative
+  `max_retries`**, as it already did for a negative `max_execution_retries`.
+  A negative value made no provider call and returned
+  `error="provider returned nothing"`.
+- **`schema_summary()` reports the same statistics as `estimated_count()`
+  and `relationship_stats()`**, which it now calls instead of re-reading the
+  metadata: a count stored as `"12"` is reported as `12`, and degrees as
+  floats.
+- **`explain_aql` shortens a server error dict as it shortens an exception**:
+  its first line, cut at 500 characters with `...` marking the cut (it was cut
+  at 500 with no mark and could span lines).
+
+### Changed
+
+- Internal clean-ups with no behaviour change: one helper for the three
+  "expected dict" mapping errors and one physical-table accessor in
+  `mapping.py`; one retry-budget helper in the engine loop; `owl_turtle`
+  reads `phys:` annotations with one pattern and writes style annotations
+  from one table (output byte-identical); `owl_rdflib` walks the graph once;
+  grounding folds each text once; the query and decline fence patterns share
+  one info-string definition.
+
 ## [0.3.0] - 2026-12-10
 
 ### Changed (breaking)
