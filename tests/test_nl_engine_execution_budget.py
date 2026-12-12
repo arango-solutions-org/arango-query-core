@@ -234,3 +234,13 @@ def test_negative_max_execution_retries_raises_value_error() -> None:
     engine = NLQueryEngine(provider=_ScriptedProvider("SELECT 1"), adapter=_FakeAdapter())
     with pytest.raises(ValueError, match="max_execution_retries"):
         engine.generate("q", max_execution_retries=-1)
+
+
+def test_negative_max_retries_raises_value_error_before_any_call() -> None:
+    """A negative max_retries made no provider call and returned "provider
+    returned nothing"; it is refused like a negative max_execution_retries."""
+    provider = _ScriptedProvider("SELECT 1")
+    engine = NLQueryEngine(provider=provider, adapter=_FakeAdapter(), max_retries=-1)
+    with pytest.raises(ValueError, match="max_retries"):
+        engine.generate("q")
+    assert provider.calls == []

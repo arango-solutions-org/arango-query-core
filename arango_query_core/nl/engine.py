@@ -171,6 +171,8 @@ class NLQueryEngine:
         provider calls). ``None`` (the default) keeps the single shared
         :attr:`max_retries` budget.
         """
+        if self.max_retries < 0:
+            raise ValueError("max_retries must be >= 0")
         if max_execution_retries is not None and max_execution_retries < 0:
             raise ValueError("max_execution_retries must be >= 0")
 
@@ -194,19 +196,22 @@ class NLQueryEngine:
             else self.max_retries + max_execution_retries + 1
         )
         attempt = 0
-        syntax_retries = 0
-        execution_retries = 0
+        spent = {"syntax": 0, "execution": 0}
 
-        def _spend_syntax_retry() -> bool:
-            nonlocal syntax_retries
+        def _may_retry(kind: str) -> bool:
+            """Whether a failure of *kind* (``"syntax"`` — a syntax repair or a
+            provider error — or ``"execution"`` — a postcondition rejection) gets
+            another attempt, spending one from its budget if so. With one shared
+            budget, every kind spends :attr:`max_retries`."""
             if max_execution_retries is None:
                 return attempt < self.max_retries
-            if syntax_retries >= self.max_retries:
+            budget = self.max_retries if kind == "syntax" else max_execution_retries
+            if spent[kind] >= budget:
                 return False
-            syntax_retries += 1
+            spent[kind] += 1
             return True
 
-        while self.max_retries >= 0:
+        while True:
             if attempt > 0 and should_continue is not None and not should_continue(attempt):
                 result.stopped_early = True
                 break
@@ -241,7 +246,7 @@ class NLQueryEngine:
                     type(exc).__name__,
                     exc,
                 )
-                if not _spend_syntax_retry():
+                if not _may_retry("syntax"):
                     break
                 attempt += 1
                 continue
@@ -252,7 +257,7 @@ class NLQueryEngine:
                 failure = ValidationResult(ok=False, error="provider returned non-string content")
                 result.validation = failure
                 violation = None
-                if not _spend_syntax_retry():
+                if not _may_retry("syntax"):
                     break
                 attempt += 1
                 continue
@@ -270,7 +275,7 @@ class NLQueryEngine:
             result.validation = failure
             if not failure.ok:
                 violation = None
-                if not _spend_syntax_retry():
+                if not _may_retry("syntax"):
                     break
                 attempt += 1
                 continue
@@ -294,13 +299,8 @@ class NLQueryEngine:
             # returns a hard violation ahead of any soft one).
             if violation.soft and fallback is None:
                 fallback = (candidate, failure, violation)
-            if max_execution_retries is None:
-                if attempt >= self.max_retries:
-                    break
-            else:
-                if execution_retries >= max_execution_retries:
-                    break
-                execution_retries += 1
+            if not _may_retry("execution"):
+                break
             attempt += 1
 
         if not clean and fallback is not None:
@@ -387,9 +387,12 @@ class NLQueryEngine:
         return "\n\n".join(s for s in sections if s)
 
 
-_FENCED_BLOCK = re.compile(r"```[^\n`]*\n(.*?)```", re.DOTALL)
+#: A fence's info string ("sparql", "decline"): the rest of the opening line.
+#: Shared so the query reader and the decline reader open a fence alike.
+_FENCE_INFO = r"[^\n`]*"
+_FENCED_BLOCK = re.compile(rf"```{_FENCE_INFO}\n(.*?)```", re.DOTALL)
 _QUERY_OPTION = re.compile(r"\w+\s*=|\d")
-_FENCE_OPEN = re.compile(r"```([^\n`]*)\n")
+_FENCE_OPEN = re.compile(rf"```({_FENCE_INFO})\n")
 
 DECLINE_TAG = "decline"
 """Info-string of the fenced block a model replies with to decline (``allow_decline``)."""

@@ -15,6 +15,30 @@ from .mapping import MappingBundle, MappingSource
 
 _LOCAL_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
+#: The ``phys:`` annotations the readers take from a class or object property.
+_PHYS_ANNOTATIONS = frozenset(
+    {
+        "mappingStyle",
+        "collectionName",
+        "typeField",
+        "typeValue",
+        "labelsField",
+        "edgeCollectionName",
+        "attributeName",
+        "labelValue",
+    }
+)
+
+#: Style-specific annotations the writer emits, in order, when set.
+_STYLE_ANNOTATIONS: dict[str, tuple[str, ...]] = {
+    "LABEL": ("typeField", "typeValue", "labelsField"),
+    "LABELS": ("labelsField",),
+    "MULTI_LABEL": ("labelsField", "labelValue"),
+    "GENERIC_WITH_TYPE": ("typeField", "typeValue"),
+}
+
+_ANNOTATION_LINE = re.compile(r':(\w+)\s+phys:(\w+)\s+"((?:[^"\\]|\\.)*)"')
+
 _PREFIXES = """\
 @prefix : <http://arangodb.com/schema/hybrid#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
@@ -98,22 +122,7 @@ def mapping_to_turtle(bundle: MappingBundle) -> str:
         coll = emap.get("collectionName", "")
         if coll:
             lines.append(f':{name} phys:collectionName "{_escape_literal(str(coll))}" .')
-        if style == "LABEL":
-            tf = emap.get("typeField", "")
-            tv = emap.get("typeValue", "")
-            lf = emap.get("labelsField", "")
-            if tf:
-                lines.append(f':{name} phys:typeField "{_escape_literal(str(tf))}" .')
-            if tv:
-                lines.append(f':{name} phys:typeValue "{_escape_literal(str(tv))}" .')
-            if lf:
-                lines.append(f':{name} phys:labelsField "{_escape_literal(str(lf))}" .')
-        elif style == "LABELS" and emap.get("labelsField"):
-            lines.append(f':{name} phys:labelsField "{_escape_literal(str(emap["labelsField"]))}" .')
-        if style == "MULTI_LABEL":
-            for annot in ("labelsField", "labelValue"):
-                if emap.get(annot):
-                    lines.append(f':{name} phys:{annot} "{_escape_literal(str(emap[annot]))}" .')
+        lines.extend(_style_annotation_lines(name, style, emap))
         # A supertype's members are its OWL subclasses. Only fall back to
         # conceptual subtypes when physical ``members`` is absent (``None``),
         # matching MappingResolver._declared_members: an explicit empty list
@@ -156,13 +165,7 @@ def mapping_to_turtle(bundle: MappingBundle) -> str:
         ecoll = rmap.get("edgeCollectionName", "")
         if ecoll:
             lines.append(f':{rtype} phys:edgeCollectionName "{_escape_literal(str(ecoll))}" .')
-        if rstyle == "GENERIC_WITH_TYPE":
-            tf = rmap.get("typeField", "")
-            tv = rmap.get("typeValue", "")
-            if tf:
-                lines.append(f':{rtype} phys:typeField "{_escape_literal(str(tf))}" .')
-            if tv:
-                lines.append(f':{rtype} phys:typeValue "{_escape_literal(str(tv))}" .')
+        lines.extend(_style_annotation_lines(rtype, rstyle, rmap))
 
         for prop in rel_def.get("properties", []):
             pname = prop.get("name", "")
@@ -178,6 +181,53 @@ def mapping_to_turtle(bundle: MappingBundle) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _style_annotation_lines(subject: str, style: str, mapping: dict[str, Any]) -> list[str]:
+    return [
+        f':{subject} phys:{annot} "{_escape_literal(str(mapping[annot]))}" .'
+        for annot in _STYLE_ANNOTATIONS.get(style, ())
+        if mapping.get(annot)
+    ]
+
+
+def _entity_entry(name: str, ann: dict[str, str], members: list[str]) -> dict[str, Any]:
+    """A class's physical-mapping entry from its ``phys:`` annotations.
+
+    Shared by :func:`turtle_to_mapping` and :func:`.owl_rdflib.parse_owl_with_rdflib`
+    so the two readers agree on every style. *members* are the class's named
+    subclasses, which a ``UNION`` supertype maps to.
+    """
+    style = ann.get("mappingStyle", "COLLECTION")
+    entry: dict[str, Any] = {"style": style}
+    if style == "UNION":
+        # A UNION supertype has no collection of its own; its members are its subclasses.
+        entry["members"] = list(members)
+    else:
+        entry["collectionName"] = ann.get("collectionName", name.lower() + "s")
+    if style == "LABEL":
+        entry["typeField"] = ann.get("typeField", "type")
+        entry["typeValue"] = ann.get("typeValue", name)
+        if ann.get("labelsField"):
+            entry["labelsField"] = ann["labelsField"]
+    elif style in ("LABELS", "MULTI_LABEL"):
+        entry["labelsField"] = ann.get("labelsField", "labels")
+    if style == "MULTI_LABEL":
+        entry["labelValue"] = ann.get("labelValue", name)
+    return entry
+
+
+def _relationship_entry(rtype: str, ann: dict[str, str]) -> dict[str, Any]:
+    """An object property's physical-mapping entry from its ``phys:`` annotations
+    (shared by both readers, like :func:`_entity_entry`)."""
+    entry: dict[str, Any] = {
+        "style": ann.get("mappingStyle", "DEDICATED_COLLECTION"),
+        "edgeCollectionName": ann.get("edgeCollectionName", rtype.lower()),
+    }
+    if entry["style"] == "GENERIC_WITH_TYPE":
+        entry["typeField"] = ann.get("typeField", "type")
+        entry["typeValue"] = ann.get("typeValue", rtype)
+    return entry
 
 
 def turtle_to_mapping(turtle: str) -> MappingBundle:
@@ -263,21 +313,9 @@ def turtle_to_mapping(turtle: str) -> MappingBundle:
                 obj_props[current_subject]["range"] = rng.lstrip(":")
             continue
 
-        for annot in (
-            "mappingStyle",
-            "collectionName",
-            "typeField",
-            "typeValue",
-            "labelsField",
-            "edgeCollectionName",
-            "attributeName",
-            "labelValue",
-        ):
-            m_a = re.match(rf':(\w+)\s+phys:{annot}\s+"((?:[^"\\]|\\.)*)"', stripped)
-            if m_a:
-                subject = m_a.group(1)
-                val = _unescape_literal(m_a.group(2))
-                annotations.setdefault(subject, {})[annot] = val
+        m_a = _ANNOTATION_LINE.match(stripped)
+        if m_a and m_a.group(2) in _PHYS_ANNOTATIONS:
+            annotations.setdefault(m_a.group(1), {})[m_a.group(2)] = _unescape_literal(m_a.group(3))
 
     entities_cs: list[dict[str, Any]] = []
     entities_pm: dict[str, dict[str, Any]] = {}
@@ -288,24 +326,7 @@ def turtle_to_mapping(turtle: str) -> MappingBundle:
         if subclasses.get(name):
             cs_entry["subtypes"] = list(subclasses[name])
         entities_cs.append(cs_entry)
-        ann = annotations.get(name, {})
-        style = ann.get("mappingStyle", "COLLECTION")
-        pm_entry: dict[str, Any] = {"style": style}
-        if style == "UNION":
-            # A UNION supertype has no collection of its own; its members are its subclasses.
-            pm_entry["members"] = list(subclasses.get(name, []))
-        else:
-            pm_entry["collectionName"] = ann.get("collectionName", name.lower() + "s")
-        if style == "LABEL":
-            pm_entry["typeField"] = ann.get("typeField", "type")
-            pm_entry["typeValue"] = ann.get("typeValue", name)
-            if ann.get("labelsField"):
-                pm_entry["labelsField"] = ann["labelsField"]
-        elif style == "LABELS":
-            pm_entry["labelsField"] = ann.get("labelsField", "labels")
-        if style == "MULTI_LABEL":
-            pm_entry["labelsField"] = ann.get("labelsField", "labels")
-            pm_entry["labelValue"] = ann.get("labelValue", name)
+        pm_entry = _entity_entry(name, annotations.get(name, {}), subclasses.get(name, []))
         fields = {
             dp["name"]: {"field": annotations[dp["name"]]["attributeName"]}
             for dp in own
@@ -331,15 +352,7 @@ def turtle_to_mapping(turtle: str) -> MappingBundle:
             if rtype in dp["domains"]
         ]
         rels_cs.append({"type": rtype, "fromEntity": from_e, "toEntity": to_e, "properties": props})
-        ann = annotations.get(rtype, {})
-        pm_entry = {
-            "style": ann.get("mappingStyle", "DEDICATED_COLLECTION"),
-            "edgeCollectionName": ann.get("edgeCollectionName", rtype.lower()),
-        }
-        if pm_entry["style"] == "GENERIC_WITH_TYPE":
-            pm_entry["typeField"] = ann.get("typeField", "type")
-            pm_entry["typeValue"] = ann.get("typeValue", rtype)
-        rels_pm[rtype] = pm_entry
+        rels_pm[rtype] = _relationship_entry(rtype, annotations.get(rtype, {}))
 
     return MappingBundle(
         conceptual_schema={"entities": entities_cs, "relationships": rels_cs},

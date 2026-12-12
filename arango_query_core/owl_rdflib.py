@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from .mapping import MappingBundle, MappingSource
-from .owl_turtle import _XSD_LOCAL_TO_SIMPLE
+from .owl_turtle import _PHYS_ANNOTATIONS, _XSD_LOCAL_TO_SIMPLE, _entity_entry, _relationship_entry
 
 
 def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
@@ -40,14 +40,8 @@ def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
     RDF = rdflib.Namespace("http://www.w3.org/1999/02/22-rdf-syntax-ns#")
     PHYS = rdflib.Namespace("http://arangodb.com/schema/physical#")
 
-    # ── Extract classes ──────────────────────────────────────────────
-    entities: list[dict[str, Any]] = []
-    entity_props: dict[str, list[dict[str, str]]] = {}
-
-    for cls in _named_classes(g, RDF, OWL):
-        name = _local_name(cls)
-        entities.append({"name": name, "labels": [name], "properties": []})
-        entity_props[name] = []
+    classes = [(cls, _local_name(cls)) for cls in _named_classes(g, RDF, OWL)]
+    entity_props: dict[str, list[dict[str, str]]] = {name: [] for _, name in classes}
 
     # ── Extract datatype properties ──────────────────────────────────
     # A property's domain may be one class, several (each gets the field),
@@ -69,11 +63,28 @@ def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
                     if attribute:
                         fields.setdefault(domain_name, {})[prop_name] = str(attribute)
 
-    for entity in entities:
-        entity["properties"] = entity_props.get(entity["name"], [])
+    # ── Classes: conceptual entity + physical entry ──────────────────
+    # The style-specific part of a physical entry comes from owl_turtle's
+    # builder, so both readers agree on every style. Only a class with a
+    # collection, or a UNION supertype (which has none), is mapped: an
+    # ontology without phys: annotations gives an empty physical mapping.
+    entities: list[dict[str, Any]] = []
+    physical_entities: dict[str, dict[str, Any]] = {}
+    for cls, name in classes:
+        subtypes = [_local_name(s) for s in g.subjects(RDFS.subClassOf, cls) if isinstance(s, rdflib.URIRef)]
+        entity: dict[str, Any] = {"name": name, "labels": [name], "properties": entity_props[name]}
+        if subtypes:
+            entity["subtypes"] = subtypes
+        entities.append(entity)
+        ann = _annotations(g, cls, PHYS)
+        if ann.get("collectionName") or ann.get("mappingStyle") == "UNION":
+            pm_entry = _entity_entry(name, ann, subtypes)
+            pm_entry["properties"] = {prop: {"field": f} for prop, f in fields.get(name, {}).items()}
+            physical_entities[name] = pm_entry
 
-    # ── Extract object properties (relationships) ────────────────────
+    # ── Object properties: relationship + physical entry ─────────────
     relationships: list[dict[str, Any]] = []
+    physical_rels: dict[str, dict[str, Any]] = {}
     for prop in g.subjects(RDF.type, OWL.ObjectProperty):
         rel_name = _local_name(prop)
         domain = g.value(prop, RDFS.domain)
@@ -86,46 +97,11 @@ def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
                 "properties": [],
             }
         )
-
-    # ── Physical mapping from phys: annotations ──────────────────────
-    physical_entities: dict[str, dict[str, Any]] = {}
-    physical_rels: dict[str, dict[str, Any]] = {}
-
-    for cls in _named_classes(g, RDF, OWL):
-        name = _local_name(cls)
-        coll = g.value(cls, PHYS.collectionName)
-        style = g.value(cls, PHYS.style) or g.value(cls, PHYS.mappingStyle)
-        if coll:
-            pm_entry: dict[str, Any] = {
-                "style": str(style) if style else "COLLECTION",
-                "collectionName": str(coll),
-                "properties": {},
-            }
-            type_field = g.value(cls, PHYS.typeField)
-            type_value = g.value(cls, PHYS.typeValue)
-            if type_field:
-                pm_entry["typeField"] = str(type_field)
-            if type_value:
-                pm_entry["typeValue"] = str(type_value)
-            labels_field = g.value(cls, PHYS.labelsField)
-            if labels_field:
-                pm_entry["labelsField"] = str(labels_field)
-            for prop_name, field in fields.get(name, {}).items():
-                pm_entry["properties"][prop_name] = {"field": field}
-            physical_entities[name] = pm_entry
-
-    for prop in g.subjects(RDF.type, OWL.ObjectProperty):
-        rel_name = _local_name(prop)
-        edge_coll = g.value(prop, PHYS.edgeCollectionName) or g.value(prop, PHYS.collectionName)
-        style = g.value(prop, PHYS.style) or g.value(prop, PHYS.mappingStyle)
+        ann = _annotations(g, prop, PHYS)
+        edge_coll = ann.get("edgeCollectionName") or ann.get("collectionName")
         if edge_coll:
-            pm_entry = {
-                "style": str(style) if style else "DEDICATED_COLLECTION",
-                "edgeCollectionName": str(edge_coll),
-                "properties": {},
-            }
-            domain = g.value(prop, RDFS.domain)
-            range_ = g.value(prop, RDFS.range)
+            pm_entry = _relationship_entry(rel_name, {**ann, "edgeCollectionName": edge_coll})
+            pm_entry["properties"] = {}
             if domain:
                 pm_entry["domain"] = _endpoint_value(g, domain, OWL)
             if range_:
@@ -139,6 +115,16 @@ def parse_owl_with_rdflib(turtle_text: str) -> MappingBundle:
         owl_turtle=turtle_text,
         source=MappingSource(kind="owl_turtle"),
     )
+
+
+def _annotations(g: Any, node: Any, phys: Any) -> dict[str, str]:
+    """*node*'s non-empty ``phys:`` annotations by name. ``phys:style``, the
+    older spelling of ``phys:mappingStyle``, wins when both are present."""
+    ann = {a: str(v) for a in _PHYS_ANNOTATIONS if (v := g.value(node, phys[a]))}
+    style = g.value(node, phys.style)
+    if style:
+        ann["mappingStyle"] = str(style)
+    return ann
 
 
 def _named_classes(g: Any, rdf: Any, owl: Any) -> list[Any]:

@@ -27,6 +27,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from .grounding import _fold
+
 logger = logging.getLogger(__name__)
 
 # Recognized spellings of the example's query field, canonical first.
@@ -49,8 +51,13 @@ class Retriever(Protocol):
 
 
 def _tokenize(text: str) -> list[str]:
-    """Whitespace + lowercase tokenizer used for BM25 scoring."""
-    return re.findall(r"[a-zA-Z0-9_]+", text.lower())
+    """Lower-cased, accent-folded word tokens for BM25 scoring.
+
+    Folds accents with grounding's rule (:func:`.grounding._fold`), so
+    "Zürich" is one token, ``zurich``, and matches "Zurich"; underscores stay
+    inside a token, so an identifier such as ``FIN_METRIC`` is one token.
+    """
+    return re.findall(r"\w+", _fold(text))
 
 
 class BM25Retriever:

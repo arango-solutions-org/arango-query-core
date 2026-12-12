@@ -115,6 +115,27 @@ examples:
     assert top and top[0][1] == "Q_MOVIES"
 
 
+def test_retrieval_matches_across_accents(tmp_path: Path) -> None:
+    """An unaccented question finds the accented example: "Zürich" was split
+    into "z" and "rich" and could never match "Zurich"."""
+    corpus = _write_corpus(
+        tmp_path,
+        "c.yml",
+        """
+examples:
+  - question: "list the offices in Zürich"
+    query: "Q_ZURICH"
+  - question: "list the offices in Paris"
+    query: "Q_PARIS"
+  - question: "list the offices in Berlin"
+    query: "Q_BERLIN"
+""",
+    )
+    index = FewShotIndex.from_corpus_files([corpus])
+    top = index.retrieve("offices in Zurich", k=1)
+    assert top and top[0][1] == "Q_ZURICH"
+
+
 def test_format_prompt_section_tags_fence_with_language(tmp_path: Path) -> None:
     corpus = _write_corpus(
         tmp_path,

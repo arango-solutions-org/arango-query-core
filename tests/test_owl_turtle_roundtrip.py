@@ -436,3 +436,71 @@ def test_xsd_parity_between_line_reader_and_rdflib() -> None:
             "ts": "datetime",
         }
     )
+
+
+def test_both_readers_agree_on_every_mapping_style() -> None:
+    """The rdflib reader once dropped a UNION supertype and lost MULTI_LABEL's
+    labelValue, conceptual subtypes and GENERIC_WITH_TYPE's typeField/typeValue,
+    which the line reader kept. Both now build entries with one builder."""
+    pytest.importorskip("rdflib")
+    from arango_query_core.mapping import MappingResolver
+    from arango_query_core.owl_rdflib import parse_owl_with_rdflib
+
+    bundle = MappingBundle(
+        conceptual_schema={
+            "entities": [
+                {"name": "Post", "labels": ["Post"], "properties": []},
+                {"name": "Comment", "labels": ["Comment"], "properties": []},
+                {"name": "Message", "labels": ["Message"], "properties": [], "subtypes": ["Post", "Comment"]},
+                {"name": "Tagged", "labels": ["Tagged"], "properties": []},
+                {"name": "Animal", "labels": ["Animal"], "properties": []},
+                {"name": "Person", "labels": ["Person"], "properties": []},
+            ],
+            "relationships": [
+                {"type": "KNOWS", "fromEntity": "Person", "toEntity": "Person", "properties": []}
+            ],
+        },
+        physical_mapping={
+            "entities": {
+                "Post": {"style": "COLLECTION", "collectionName": "posts"},
+                "Comment": {"style": "COLLECTION", "collectionName": "comments"},
+                "Message": {"style": "UNION", "members": ["Post", "Comment"]},
+                "Tagged": {
+                    "style": "MULTI_LABEL",
+                    "collectionName": "nodes",
+                    "labelsField": "labels",
+                    "labelValue": "TaggedThing",
+                },
+                "Animal": {"style": "LABELS", "collectionName": "nodes", "labelsField": "kinds"},
+                "Person": {"style": "COLLECTION", "collectionName": "people"},
+            },
+            "relationships": {
+                "KNOWS": {
+                    "style": "GENERIC_WITH_TYPE",
+                    "edgeCollectionName": "edges",
+                    "typeField": "kind",
+                    "typeValue": "knows",
+                }
+            },
+        },
+        metadata={},
+    )
+    ttl = mapping_to_turtle(bundle)
+    line = turtle_to_mapping(ttl)
+    rdf = parse_owl_with_rdflib(ttl)
+
+    def physical(b: MappingBundle, table: str) -> dict:
+        # rdflib also records `properties` (always) and relationship domain/range.
+        drop = {"properties", "domain", "range"}
+        return {
+            k: {f: v for f, v in e.items() if f not in drop} for k, e in b.physical_mapping[table].items()
+        }
+
+    assert physical(rdf, "entities") == physical(line, "entities")
+    assert physical(rdf, "relationships") == physical(line, "relationships")
+    assert rdf.physical_mapping["entities"]["Message"]["members"] == ["Post", "Comment"]
+    assert rdf.physical_mapping["entities"]["Tagged"]["labelValue"] == "TaggedThing"
+    assert rdf.physical_mapping["relationships"]["KNOWS"]["typeValue"] == "knows"
+    subtypes = {e["name"]: e.get("subtypes") for e in rdf.conceptual_schema["entities"]}
+    assert subtypes == {e["name"]: e.get("subtypes") for e in line.conceptual_schema["entities"]}
+    assert MappingResolver(rdf).supertype_members("Message") == ["Post", "Comment"]
