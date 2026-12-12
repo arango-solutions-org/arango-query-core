@@ -1,6 +1,6 @@
 # arango-query-core — Product Requirements Document
 
-**Status:** Active development · **v0.3.0**
+**Status:** Active development · **v0.3.1**
 **Last updated:** 2026-12-10
 **Owner:** arango-query-core maintainers
 

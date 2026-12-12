@@ -111,3 +111,27 @@ highest-reach finding, not the first one found.
   previously had no `xsd:float` entry and fell back to `"string"`; nothing
   tested that gap, so this is a one-line consequence of the merge, not a
   deliberate separate fix.
+- **2026-12-11, second whole-repo audit (at 0.3.0, `56d71ee`), fixed in
+  0.3.1.** Read in two halves (core/OWL and `nl/`), each finding re-checked by
+  running it. Fixed: `owl_rdflib` had drifted from `owl_turtle` again — it
+  dropped `UNION` supertypes and lost `labelValue`, `subtypes` and
+  `GENERIC_WITH_TYPE`'s type fields (a real data-loss bug; both readers now
+  share `_entity_entry`/`_relationship_entry`, the same fix as the 11-23 xsd
+  table); `fewshot._tokenize` split accented words that grounding's #29 fix
+  had already folded (now reuses `grounding._fold`); the engine loop's
+  `while self.max_retries >= 0` and three-way budget logic (one `_may_retry`;
+  negative `max_retries` now raises); three copies of the "expected dict"
+  error and a re-fetched table in `mapping.py`; `schema_summary` re-reading
+  statistics that `estimated_count`/`relationship_stats` already parse
+  (the copies had diverged); and small items (one annotation regex, one
+  style-annotation table, one graph walk, one fold per text, a shared fence
+  info string, one error-shortening rule in `exec.py`). Left open on purpose:
+  `resolve_properties` reads camelCase before snake_case, the reverse of
+  `_either_spelling`, so routing it through that helper would change
+  precedence; the private aliases `engine._USAGE_KEYS` and
+  `grounding._local_name` have no consumer left but removing them waits for
+  0.4.0 (PRD §6), along with the stale `_local_name` row in
+  `tests/test_consumer_contract.py`; `providers._chat` (one caller) and
+  `get_llm_provider`'s repeated branches, and `synthbank._predicates_of`'s
+  fallback to the private `_predicates`, are low-reach and were not in
+  scope.
