@@ -1,7 +1,7 @@
 # arango-query-core — Product Requirements Document
 
-**Status:** Active development · **v0.3.1**
-**Last updated:** 2026-12-10
+**Status:** Active development · **v0.3.2**
+**Last updated:** 2026-12-25
 **Owner:** arango-query-core maintainers
 
 > This PRD governs the standalone `arango-query-core` distribution. The
