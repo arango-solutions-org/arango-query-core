@@ -6,6 +6,20 @@ All notable changes to `arango-query-core` are documented here, per
 policy: patch (`0.x.y`) releases stay backwards-compatible; pre-1.0, **minor**
 bumps may break the API and this file must say so explicitly.
 
+## [Unreleased]
+
+### Added
+
+- **`arango_query_core.geometry`: checked geometry constants for ArangoDB's
+  geo functions.** `geometry_from_wkt(text)` reads WKT and
+  `normalize_geojson(geometry)` reads a GeoJSON object. Both return GeoJSON
+  with its rings in the direction ArangoDB expects, or raise `GeometryError`
+  (a `CoreError`, code `INVALID_GEOMETRY`). They refuse what ArangoDB answers
+  with null or for another shape: a ring that is open or meets itself, a hole
+  outside its polygon, polygons that overlap, coordinates out of range, an
+  edge half way round the globe. For `arango-sparql-py`'s GeoSPARQL functions
+  and `arango-cypher-py`'s `arango.geo_*`. No new dependency.
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed

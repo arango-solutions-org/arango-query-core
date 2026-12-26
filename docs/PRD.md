@@ -118,6 +118,7 @@ to prevent a three-way fork.
 | `aql` | `AqlFragment`, `AqlQuery` value types |
 | `exec` | `AqlExecutor` dataclass, `safe_execute` (session tenant-bind injection when `@tenantId`/`@tenantKey` are referenced), `explain_aql`, transactional multi-statement execution (`Statement`, `PlanExecutionError`, `run_statements`) |
 | `extensions` | `ExtensionRegistry` / `ExtensionPolicy` for `arango.*` extension functions |
+| `geometry` | `geometry_from_wkt`, `normalize_geojson`, `GeometryError`: a geometry constant, checked and written as ArangoDB reads it (R8) |
 | `errors` | `CoreError` shared base |
 | `nl.engine` | `NLQueryEngine` — prompt assembly, few-shot retrieval, provider call, generate→validate→repair loop; `NLResult`. The query is the first fenced block anywhere in a response (prose around it is ignored), else the bare response. An adapter's optional `normalize` seam repairs each candidate before validation. `generate(user_hint=...)` appends a caller hint to the first user message only, leaving the cacheable system prefix alone. `generate(context=...)` places a per-request fact (such as the date relative words are counted from) after the question on every attempt, repairs included, cleaned to one line of at most 600 characters; it never reaches the system prompt, retrieval or postconditions, and empty means a byte-identical request. With `retry_provider_errors=True`, a provider call that raises uses one attempt of the budget (`NLResult.provider_errors`), and the last error is re-raised only if no attempt returned a response; the default propagates the first error. `generate(should_continue=...)` is asked before each attempt after the first; when it returns False the loop stops and ends as a spent budget ends (the soft fallback, else the last failure), with `NLResult.stopped_early` True. The engine keeps no clock: a caller under a deadline decides from its own. `generate(max_execution_retries=...)` separates the retry budget for postcondition rejections from `max_retries` (syntax repairs and retried provider errors) so neither kind consumes the other's budget; `None` keeps the single shared budget. An optional `host_extensions` renders `nl.host`'s section straight after the grammar section, inside the cacheable prefix; unset or empty, the system prompt is unchanged. With `allow_decline=True` (off by default: prompts are byte-identical, behaviour is unchanged and `NLResult.declined` is always False), the model may decline: `DECLINE_PROMPT_SECTION` follows the host section and asks for a fenced block tagged `decline` holding one sentence of reason; a reply whose first fenced block has that tag ends the call without validation or retry, with `NLResult.declined` True and the reason in `error`, and repair prompts allow a decline instead of demanding a query. |
 | `nl.providers` | `LLMProvider` protocol; OpenAI / OpenRouter / Anthropic implementations (Anthropic with prompt-cache system-block splitting); env-driven `get_llm_provider` |
@@ -169,6 +170,27 @@ to prevent a three-way fork.
     consumer that does not handle them rejects the mapping instead of
     misreading it.
   - **OWL.** OWL/Turtle round-trips the hierarchy as `rdfs:subClassOf`.
+- **R8 — Geometry constants.** ArangoDB does not reject a bad geometry: it
+  answers null for every document, or answers for another shape. So
+  `geometry_from_wkt` (SPARQL's `geo:wktLiteral`) and `normalize_geojson` (a
+  query parameter) return a GeoJSON geometry that ArangoDB reads as its author
+  meant, or raise `GeometryError` (`INVALID_GEOMETRY`) naming what is wrong
+  and where. Both apply the same rules, measured on ArangoDB 3.12.12.
+  - **Types.** `Point`, `LineString`, `Polygon` and their `Multi` forms.
+    Geometry collections, empty geometries and a third coordinate are refused.
+  - **Coordinates** are longitude, latitude (CRS84), in range. Any other
+    coordinate reference system is refused.
+  - **Ring direction** in the input means nothing. Outer rings are written
+    counter-clockwise and holes clockwise, because ArangoDB reads a clockwise
+    ring as everything outside it. The direction is judged on the sphere.
+  - **Rings** are closed, and neither cross nor touch themselves. Two rings may
+    share a position, but not an edge, and may not cross.
+  - **Nesting.** A hole lies inside its outer ring and in no other hole. The
+    polygons of a `MultiPolygon` do not overlap; one may lie in another's hole.
+  - **Edges** span less than 180 degrees of longitude, and do not join the two
+    poles: beyond that, which way round the globe they go is not clear.
+  - **Size.** At most 5,000 positions unless the caller sets another limit.
+    Checking costs more than linear time, and a query may be untrusted.
 
 ## 6. Versioning & release policy
 

@@ -9,6 +9,7 @@ from .exec import (
     safe_execute,
 )
 from .extensions import ExtensionPolicy, ExtensionRegistry
+from .geometry import GeometryError, geometry_from_wkt, normalize_geojson
 from .mapping import (
     COLLECTION_NAME_RE,
     SUPERTYPE_STYLES,
@@ -36,6 +37,9 @@ __all__ = [
     "CoreError",
     "ExtensionPolicy",
     "ExtensionRegistry",
+    "GeometryError",
+    "geometry_from_wkt",
+    "normalize_geojson",
     "PlanExecutionError",
     "Statement",
     "explain_aql",
