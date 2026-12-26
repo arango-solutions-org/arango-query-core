@@ -135,3 +135,22 @@ highest-reach finding, not the first one found.
   `get_llm_provider`'s repeated branches, and `synthbank._predicates_of`'s
   fallback to the private `_predicates`, are low-reach and were not in
   scope.
+- **2026-12-26, third audit (at 0.3.2, `9a58706`).** The only source change
+  since the last audit was the new `geometry.py`, so it was read in full, the
+  0.3.1 fix commit `7d7671a` got the diff-scoped lens, and the open items were
+  re-checked. Found and fixed the same day: `geometry._check_contacts` and
+  `_check_apart` each ran the same west-to-east sweep (sort by `west`, drop
+  every active item that ends west of here); one `_overlapping` generator now
+  serves both. Nits, also fixed: `normalize_geojson`'s inline depth table,
+  whose `.get(kind, 3)` default silently stood for `MultiPolygon`, is now a
+  `_DEPTH` table beside `_TYPES` that is indexed, not defaulted;
+  `keyword.rstrip("ZM")` was computed three times in `_WktReader.read`, now
+  once. No behaviour change. Not flagged, on purpose: `_excerpt` vs
+  `exec._one_short_line` (different jobs: a repr excerpt at 80 vs a first line
+  at 500); hand-written vector maths (`math.sumprod` needs 3.12, the core has
+  no dependencies, and shapely is planar); `_contains` walking `ring.raw`
+  rather than `ring.open` (deliberate: `raw` keeps the stretch along a pole
+  that `_place` merges away). The 0.3.1 fixes are clean. The `phys:style`
+  alias only `owl_rdflib` reads is not drift: both writers (ours,
+  schema-analyzer's `owl_export`) emit `phys:mappingStyle`. The open items
+  from 12-11 are unchanged.
