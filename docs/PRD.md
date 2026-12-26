@@ -1,7 +1,7 @@
 # arango-query-core — Product Requirements Document
 
 **Status:** Active development · **v0.3.2**
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 **Owner:** arango-query-core maintainers
 
 > This PRD governs the standalone `arango-query-core` distribution. The
@@ -113,20 +113,20 @@ to prevent a three-way fork.
 
 | Module / subpackage | Purpose |
 | --- | --- |
-| `mapping` | `MappingBundle`, `MappingResolver` (incl. supertypes: `SUPERTYPE_STYLES`, `is_supertype`, `supertype_members`), `MappingSource`, `PropertyInfo`, `IndexInfo`, `RelationshipStats`; `mapping_from_wire_dict`, `mapping_hash`; collection-name grammar guard (`COLLECTION_NAME_RE`, `is_valid_collection_name`) |
-| `owl_turtle` / `owl_rdflib` | OWL/Turtle ⇄ MappingBundle round-trip; rdflib parser behind the `owl` extra (rdflib is imported on call; without it, the call raises with the install hint) |
+| `mapping` | `MappingBundle`, `MappingResolver` (incl. supertypes: `SUPERTYPE_STYLES`, `is_supertype`, `supertype_members`), `MappingSource`, `PropertyInfo`, `IndexInfo`, `RelationshipStats`; `TEMPORAL_ENCODINGS` (the accepted `PropertyInfo.encoding` values, `epoch_ms` and `iso8601`); `mapping_from_wire_dict`, `mapping_hash`; collection-name grammar guard (`COLLECTION_NAME_RE`, `is_valid_collection_name`) |
+| `owl_turtle` / `owl_rdflib` | OWL/Turtle ⇄ MappingBundle round-trip: `mapping_to_turtle` / `turtle_to_mapping` (no dependency) and `parse_owl_with_rdflib`, the rdflib parser behind the `owl` extra (rdflib is imported on call; without it, the call raises with the install hint) |
 | `aql` | `AqlFragment`, `AqlQuery` value types |
 | `exec` | `AqlExecutor` dataclass, `safe_execute` (session tenant-bind injection when `@tenantId`/`@tenantKey` are referenced), `explain_aql`, transactional multi-statement execution (`Statement`, `PlanExecutionError`, `run_statements`) |
 | `extensions` | `ExtensionRegistry` / `ExtensionPolicy` for `arango.*` extension functions |
-| `geometry` | `geometry_from_wkt`, `normalize_geojson`, `GeometryError`: a geometry constant, checked and written as ArangoDB reads it (R8) |
+| `geometry` | `geometry_from_wkt`, `normalize_geojson`, `GeometryError` (plus `MAX_POSITIONS` and `CRS84` in the module): a geometry constant, checked and written as ArangoDB reads it (R8) |
 | `errors` | `CoreError` shared base |
-| `nl.engine` | `NLQueryEngine` — prompt assembly, few-shot retrieval, provider call, generate→validate→repair loop; `NLResult`. The query is the first fenced block anywhere in a response (prose around it is ignored), else the bare response. An adapter's optional `normalize` seam repairs each candidate before validation. `generate(user_hint=...)` appends a caller hint to the first user message only, leaving the cacheable system prefix alone. `generate(context=...)` places a per-request fact (such as the date relative words are counted from) after the question on every attempt, repairs included, cleaned to one line of at most 600 characters; it never reaches the system prompt, retrieval or postconditions, and empty means a byte-identical request. With `retry_provider_errors=True`, a provider call that raises uses one attempt of the budget (`NLResult.provider_errors`), and the last error is re-raised only if no attempt returned a response; the default propagates the first error. `generate(should_continue=...)` is asked before each attempt after the first; when it returns False the loop stops and ends as a spent budget ends (the soft fallback, else the last failure), with `NLResult.stopped_early` True. The engine keeps no clock: a caller under a deadline decides from its own. `generate(max_execution_retries=...)` separates the retry budget for postcondition rejections from `max_retries` (syntax repairs and retried provider errors) so neither kind consumes the other's budget; `None` keeps the single shared budget. An optional `host_extensions` renders `nl.host`'s section straight after the grammar section, inside the cacheable prefix; unset or empty, the system prompt is unchanged. With `allow_decline=True` (off by default: prompts are byte-identical, behaviour is unchanged and `NLResult.declined` is always False), the model may decline: `DECLINE_PROMPT_SECTION` follows the host section and asks for a fenced block tagged `decline` holding one sentence of reason; a reply whose first fenced block has that tag ends the call without validation or retry, with `NLResult.declined` True and the reason in `error`, and repair prompts allow a decline instead of demanding a query. |
-| `nl.providers` | `LLMProvider` protocol; OpenAI / OpenRouter / Anthropic implementations (Anthropic with prompt-cache system-block splitting); env-driven `get_llm_provider` |
-| `nl.fewshot` | `FewShotIndex` over `(question, query)` pairs (legacy corpus keys accepted); `BM25Retriever` (rank_bm25, `nl` extra) and `DenseRetriever` (sentence-transformers, `dense` extra), selected via `mode="bm25"\|"dense"\|"auto"`; `cached_few_shot_index` memoizes the expensive dense build |
-| `nl.grounding` | Seam 6/7 retrieval: `LabelIndex`/`GroundedEntity` (entity grounding) and `PredicateIndex`/`GroundedPredicate` (predicate/schema-convention grounding, renders IRI local names not labels), sharing one token-substring scorer |
+| `nl.engine` | `NLQueryEngine` — prompt assembly, few-shot retrieval, provider call, generate→validate→repair loop; `NLResult`, whose token counters are named by `USAGE_KEYS`. The query is the first fenced block anywhere in a response (prose around it is ignored), else the bare response. An adapter's optional `normalize` seam repairs each candidate before validation. `generate(user_hint=...)` appends a caller hint to the first user message only, leaving the cacheable system prefix alone. `generate(context=...)` places a per-request fact (such as the date relative words are counted from) after the question on every attempt, repairs included, cleaned to one line of at most 600 characters; it never reaches the system prompt, retrieval or postconditions, and empty means a byte-identical request. With `retry_provider_errors=True`, a provider call that raises uses one attempt of the budget (`NLResult.provider_errors`), and the last error is re-raised only if no attempt returned a response; the default propagates the first error. `generate(should_continue=...)` is asked before each attempt after the first; when it returns False the loop stops and ends as a spent budget ends (the soft fallback, else the last failure), with `NLResult.stopped_early` True. The engine keeps no clock: a caller under a deadline decides from its own. `generate(max_execution_retries=...)` separates the retry budget for postcondition rejections from `max_retries` (syntax repairs and retried provider errors) so neither kind consumes the other's budget; `None` keeps the single shared budget. An optional `host_extensions` renders `nl.host`'s section straight after the grammar section, inside the cacheable prefix; unset or empty, the system prompt is unchanged. With `allow_decline=True` (off by default: prompts are byte-identical, behaviour is unchanged and `NLResult.declined` is always False), the model may decline: `DECLINE_PROMPT_SECTION` follows the host section and asks for a fenced block tagged `decline` holding one sentence of reason; a reply whose first fenced block has that tag ends the call without validation or retry, with `NLResult.declined` True and the reason in `error`, and repair prompts allow a decline instead of demanding a query. |
+| `nl.providers` | `LLMProvider` protocol; `OpenAIProvider`, `OpenRouterProvider`, `AnthropicProvider` (with prompt-cache system-block splitting, `split_system_for_anthropic_cache`); env-driven `get_llm_provider` |
+| `nl.fewshot` | `FewShotIndex` over `(question, query)` pairs (legacy corpus keys accepted); the `Retriever` protocol, `BM25Retriever` (rank_bm25, `nl` extra) and `DenseRetriever` (sentence-transformers, `dense` extra), selected via `mode="bm25"\|"dense"\|"auto"`; `cached_few_shot_index` memoizes the expensive dense build |
+| `nl.grounding` | Seam 6/7 retrieval: `LabelIndex`/`GroundedEntity` (entity grounding) and `PredicateIndex`/`GroundedPredicate` (predicate/schema-convention grounding, renders IRI local names not labels), sharing one token-substring scorer; `local_name` (an IRI's local name) |
 | `nl.host` | `HostExtensions` (`HostPredicate`, `PropertyFact`, `rules`) and `host_prompt_section` — what a host's engine accepts beyond the target language (a registered predicate, per-property facts, its own limits), rendered as one system-prompt section that adds to the grammar and never lifts its rules. Host prose is one line, capped, and cannot open a section or carry the `## Examples` cache marker |
 | `nl.pathindex` | Seam 8: `ClassPathIndex`/`ClassPath` — bounded shortest predicate paths between two seam-6/7-anchored classes over the TBox's class-connectivity graph |
-| `nl.postconditions` | Caller-supplied semantic invariants (`Postcondition`, `PostconditionContext`, `PostconditionViolation`, `run_postconditions`) enforced through the engine's own retry budget; fails closed on exhaustion, unless a valid candidate drew only a soft violation (`PostconditionViolation.soft`); the first such candidate is returned, with the violation on `NLResult.postcondition` |
+| `nl.postconditions` | Caller-supplied semantic invariants (`Postcondition`, `PostconditionContext`, `PostconditionViolation`, `run_postconditions`, and `postcondition_prompt_sections`, which collects their prompt text) enforced through the engine's own retry budget; fails closed on exhaustion, unless a valid candidate drew only a soft violation (`PostconditionViolation.soft`); the first such candidate is returned, with the violation on `NLResult.postcondition` |
 | `nl.synthbank` | `SHAPE_CATALOG`/`ShapeTemplate` — 9 ontology-agnostic compositional query-shape templates for synthetic few-shot bank generation |
 | `nl.seams` | `QueryLanguageAdapter` — the eight language-specific seams: (1) grammar prompt section, (2) few-shot corpus, (3) syntax validator, (4) repair rules keyed on validator errors, (5) guardrail checks, (6) entity grounding index, (7) predicate grounding index, (8) relationship-path grounding index. Optional, outside the protocol: `normalize(query) -> str`, a deterministic repair applied before validation. Plus `ValidationResult`, `GuardrailVerdict` |
 
@@ -195,7 +195,7 @@ to prevent a three-way fork.
 ## 6. Versioning & release policy
 
 - **Consumer pinning.** `contextual-data-fabric` pins exact versions
-  (CC-9; `deploy/pins/`, `==0.3.0` today) and re-runs its golden/eval
+  (CC-9; `deploy/pins/`, `==0.3.1` today) and re-runs its golden/eval
   suites on every bump. The two transpilers (`arango-cypher-py` and
   `arango-sparql-py`) declare one minor line as their version band in
   `pyproject.toml` (`>=0.3.0,<0.4.0` today), setting the floor
@@ -213,10 +213,11 @@ to prevent a three-way fork.
 
 ## 7. Current state
 
-See [`CHANGELOG.md`](../CHANGELOG.md) for the release history. All three
-consumers (`arango-cypher-py`, `arango-sparql-py`, and
-`contextual-data-fabric`) run on `arango-query-core` 0.3.0 with ruff,
-mypy, and pytest green in CI.
+See [`CHANGELOG.md`](../CHANGELOG.md) for the release history. The
+latest release is 0.3.2 (2026-12-25, geometry constants). All three
+consumers are on the 0.3.x line: `arango-cypher-py` and `arango-sparql-py`
+declare `>=0.3.0,<0.4.0`, and `contextual-data-fabric` pins `==0.3.1`.
+ruff, mypy, and pytest are green in CI.
 
 ## 8. Roadmap (extraction steps 1–4, then the 0.3.x move)
 
