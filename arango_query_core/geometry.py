@@ -26,7 +26,7 @@ import re
 import reprlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
 from .errors import CoreError
 
@@ -50,12 +50,23 @@ _TYPES = {
     "MULTIPOLYGON": "MultiPolygon",
 }
 
+#: GeoJSON type -> how many lists deep its positions sit.
+_DEPTH = {
+    "Point": 0,
+    "MultiPoint": 1,
+    "LineString": 1,
+    "MultiLineString": 2,
+    "Polygon": 2,
+    "MultiPolygon": 3,
+}
+
 #: A position closer than this to an edge lies on it: 1e-14 radians is 64
 #: nanometres on the ground, and about a hundred times the rounding error.
 _ON_EDGE = 1e-14
 
 Position = tuple[float, float]
 Vector = tuple[float, float, float]
+_T = TypeVar("_T", "_Edge", "_Ring")
 
 
 class GeometryError(CoreError):
@@ -100,12 +111,8 @@ def normalize_geojson(geometry: Any, *, max_positions: int = MAX_POSITIONS) -> d
             f"a GeoJSON 'crs' member is not supported ({_excerpt_of(geometry['crs'])}): "
             "coordinates are always longitude, latitude (CRS84)"
         )
-    count = _Counter(max_positions)
-    depth = {"Point": 0, "MultiPoint": 1, "LineString": 1, "MultiLineString": 2, "Polygon": 2}.get(kind, 3)
-    return {
-        "type": kind,
-        "coordinates": _checked(kind, _read_array(geometry.get("coordinates"), depth, count)),
-    }
+    coordinates = _read_array(geometry.get("coordinates"), _DEPTH[kind], _Counter(max_positions))
+    return {"type": kind, "coordinates": _checked(kind, coordinates)}
 
 
 # --------------------------------------------------------------------------
@@ -166,8 +173,9 @@ class _WktReader:
         keyword, dimension, empty = head[1].upper(), head[2], head[3]
         self._at = head.end()
         # POINTZ is POINT Z written without the space.
-        if keyword not in _TYPES and keyword.rstrip("ZM") in _TYPES:
-            keyword, dimension = keyword.rstrip("ZM"), keyword[len(keyword.rstrip("ZM")) :]
+        base = keyword.rstrip("ZM")
+        if keyword not in _TYPES and base in _TYPES:
+            keyword, dimension = base, keyword[len(base) :]
         if keyword not in _TYPES:
             raise GeometryError(
                 f"WKT type {_excerpt(keyword)} is not supported; use one of {', '.join(_TYPES)}"
@@ -485,14 +493,19 @@ def _check_contacts(rings: list[_Ring]) -> None:
     may share a position. Sweeps from west to east, so that only edges whose
     longitudes overlap are compared."""
     edges = [_edge(number, a, b) for number, ring in enumerate(rings) for a, b in ring.edges()]
-    edges.sort(key=lambda edge: edge.west)
-    active: list[_Edge] = []
-    for edge in edges:
-        active = [other for other in active if other.east >= edge.west]
+    for other, edge in _overlapping(edges):
+        if other.high >= edge.low and other.low <= edge.high:
+            _check_pair(rings, other, edge)
+
+
+def _overlapping(items: list[_T]) -> Iterator[tuple[_T, _T]]:
+    """Each pair of *items* whose longitude ranges overlap, by one sweep from west to east."""
+    active: list[_T] = []
+    for item in sorted(items, key=lambda item: item.west):
+        active = [other for other in active if other.east >= item.west]
         for other in active:
-            if other.high >= edge.low and other.low <= edge.high:
-                _check_pair(rings, other, edge)
-        active.append(edge)
+            yield other, item
+        active.append(item)
 
 
 def _check_pair(rings: list[_Ring], e: _Edge, f: _Edge) -> None:
@@ -563,17 +576,13 @@ def _check_nesting(polygons: list[list[_Ring]]) -> None:
 
 def _check_apart(rings: list[_Ring], problem: str, polygons: list[list[_Ring]] | None = None) -> None:
     """Refuse *rings* of which one lies in another, except in a hole of it."""
-    active: list[_Ring] = []
-    for ring in sorted(rings, key=lambda ring: ring.west):
-        active = [other for other in active if other.east >= ring.west]
-        for other in active:
-            for small, big in ((ring, other), (other, ring)):
-                if not _inside(small, big):
-                    continue
-                if polygons and any(_inside(small, hole) for hole in polygons[big.polygon][1:]):
-                    continue
-                raise GeometryError(f"{big} and {small} {problem}")
-        active.append(ring)
+    for other, ring in _overlapping(rings):
+        for small, big in ((ring, other), (other, ring)):
+            if not _inside(small, big):
+                continue
+            if polygons and any(_inside(small, hole) for hole in polygons[big.polygon][1:]):
+                continue
+            raise GeometryError(f"{big} and {small} {problem}")
 
 
 def _inside(ring: _Ring, other: _Ring) -> bool:
