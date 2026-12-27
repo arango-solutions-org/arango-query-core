@@ -27,3 +27,26 @@ def test_changelog_versions_are_in_strictly_descending_order() -> None:
     assert versions, "CHANGELOG.md has no versioned sections"
     assert versions == sorted(versions, reverse=True), f"CHANGELOG versions out of order: {versions}"
     assert len(versions) == len(set(versions)), f"Duplicate CHANGELOG versions: {versions}"
+
+
+def test_every_public_name_is_documented_in_the_prd() -> None:
+    """Each name in the package's and ``nl``'s ``__all__`` appears, in backticks, in the PRD."""
+    import arango_query_core
+    import arango_query_core.nl
+
+    prd = (ROOT / "docs" / "PRD.md").read_text(encoding="utf-8")
+    missing = [
+        name
+        for module in (arango_query_core, arango_query_core.nl)
+        for name in module.__all__
+        if f"`{name}`" not in prd
+    ]
+    assert not missing, f"Public names missing from docs/PRD.md §4: {missing}"
+
+
+def test_every_changelog_version_has_a_link_reference() -> None:
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    versions = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
+    linked = set(re.findall(r"^\[(\d+\.\d+\.\d+)\]: https://", changelog, re.MULTILINE))
+    missing = [v for v in versions if v not in linked]
+    assert not missing, f"CHANGELOG versions without a link reference: {missing}"
