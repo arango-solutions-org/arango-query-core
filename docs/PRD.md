@@ -60,7 +60,7 @@ It ships two things:
   Breaking API changes ship only on minor (`0.x.0`) bumps with explicit
   changelog notices; patch releases within a minor line stay
   backwards-compatible because the transpilers declare one minor line as
-  their version range (`>=0.3.0,<0.4.0` today; see §6).
+  their version range (the 0.3.x line today; see §6).
 - **Behavioral reference.** The code was seeded verbatim from
   arango-cypher-py @ `5a1392b`; that repo's NL eval suite is the
   non-regression gate for the re-point.
@@ -198,9 +198,11 @@ to prevent a three-way fork.
   (CC-9; `deploy/pins/`, `==0.3.1` today) and re-runs its golden/eval
   suites on every bump. The two transpilers (`arango-cypher-py` and
   `arango-sparql-py`) declare one minor line as their version band in
-  `pyproject.toml` (`>=0.3.0,<0.4.0` today), setting the floor
-  deliberately when adopting a new feature and taking newer patch
-  releases in that line automatically on install.
+  `pyproject.toml` (today `>=0.3.0,<0.4.0` for `arango-cypher-py` and
+  `>=0.3.2,<0.4.0` for `arango-sparql-py`, whose GeoSPARQL functions use
+  0.3.2's geometry constants), setting the floor deliberately when
+  adopting a new feature and taking newer patch releases in that line
+  automatically on install.
 - **Compatibility rule.** Because consumers take patch releases within
   their minor line without a pin change, a patch release must **not**
   break existing behavior or remove any name consumers import (enforced
@@ -215,8 +217,9 @@ to prevent a three-way fork.
 
 See [`CHANGELOG.md`](../CHANGELOG.md) for the release history. The
 latest release is 0.3.2 (2026-12-25, geometry constants). All three
-consumers are on the 0.3.x line: `arango-cypher-py` and `arango-sparql-py`
-declare `>=0.3.0,<0.4.0`, and `contextual-data-fabric` pins `==0.3.1`.
+consumers are on the 0.3.x line: `arango-cypher-py` declares
+`>=0.3.0,<0.4.0`, `arango-sparql-py` declares `>=0.3.2,<0.4.0`, and
+`contextual-data-fabric` pins `==0.3.1`.
 ruff, mypy, and pytest are green in CI.
 
 ## 8. Roadmap (extraction steps 1–4, then the 0.3.x move)
