@@ -119,6 +119,7 @@ to prevent a three-way fork.
 | `exec` | `AqlExecutor` dataclass, `safe_execute` (session tenant-bind injection when `@tenantId`/`@tenantKey` are referenced), `explain_aql`, transactional multi-statement execution (`Statement`, `PlanExecutionError`, `run_statements`) |
 | `extensions` | `ExtensionRegistry` / `ExtensionPolicy` for `arango.*` extension functions |
 | `geometry` | `geometry_from_wkt`, `normalize_geojson`, `GeometryError`: a geometry constant, checked and written as ArangoDB reads it (R8) |
+| `search_catalog` | `record_search_indexes`, `read_search_catalog`, `SearchCatalog`, `SearchableProperty`, `search_fingerprint`: which properties can be searched, and through which index (R9) |
 | `errors` | `CoreError` shared base |
 | `nl.engine` | `NLQueryEngine` — prompt assembly, few-shot retrieval, provider call, generate→validate→repair loop; `NLResult`. The query is the first fenced block anywhere in a response (prose around it is ignored), else the bare response. An adapter's optional `normalize` seam repairs each candidate before validation. `generate(user_hint=...)` appends a caller hint to the first user message only, leaving the cacheable system prefix alone. `generate(context=...)` places a per-request fact (such as the date relative words are counted from) after the question on every attempt, repairs included, cleaned to one line of at most 600 characters; it never reaches the system prompt, retrieval or postconditions, and empty means a byte-identical request. With `retry_provider_errors=True`, a provider call that raises uses one attempt of the budget (`NLResult.provider_errors`), and the last error is re-raised only if no attempt returned a response; the default propagates the first error. `generate(should_continue=...)` is asked before each attempt after the first; when it returns False the loop stops and ends as a spent budget ends (the soft fallback, else the last failure), with `NLResult.stopped_early` True. The engine keeps no clock: a caller under a deadline decides from its own. `generate(max_execution_retries=...)` separates the retry budget for postcondition rejections from `max_retries` (syntax repairs and retried provider errors) so neither kind consumes the other's budget; `None` keeps the single shared budget. An optional `host_extensions` renders `nl.host`'s section straight after the grammar section, inside the cacheable prefix; unset or empty, the system prompt is unchanged. With `allow_decline=True` (off by default: prompts are byte-identical, behaviour is unchanged and `NLResult.declined` is always False), the model may decline: `DECLINE_PROMPT_SECTION` follows the host section and asks for a fenced block tagged `decline` holding one sentence of reason; a reply whose first fenced block has that tag ends the call without validation or retry, with `NLResult.declined` True and the reason in `error`, and repair prompts allow a decline instead of demanding a query. |
 | `nl.providers` | `LLMProvider` protocol; OpenAI / OpenRouter / Anthropic implementations (Anthropic with prompt-cache system-block splitting); env-driven `get_llm_provider` |
@@ -191,6 +192,32 @@ to prevent a three-way fork.
     poles: beyond that, which way round the globe they go is not clear.
   - **Size.** At most 5,000 positions unless the caller sets another limit.
     Checking costs more than linear time, and a query may be untrusted.
+- **R9 — The catalog of searchable properties.** A view that does not index a
+  field, or indexes it with another analyzer, matches nothing, without an
+  error. So the translators, editors and prompts of both languages read one
+  `SearchCatalog`, made from the mapping alone by `read_search_catalog`.
+  - **Recording.** `record_search_indexes(db, physical_mapping)` writes
+    `textIndexes` (`view`, `analyzer`, `fields`) on each entity, and adds
+    `geoJson` and `params` to its geo and vector `indexes` entries. `db` is a
+    python-arango database; this package does not import python-arango. What
+    cannot be read is logged and left out.
+  - **Text** is recorded only where a word search answers rightly: the analyzer
+    splits text into words (not `identity`, not n-grams) and stores
+    frequencies, and the property has one value, as far as the mapping says.
+    `arangosearch` links are resolved as ArangoDB does (inherited analyzers
+    and `includeAllFields`), and `search-alias` views through their inverted
+    indexes.
+  - **Geo.** A declared `geometry` counts when ArangoDB's geo functions read
+    its encoding, with or without an index. An undeclared one needs a geo index
+    whose record does not say `geoJson: false`.
+  - **Vector** needs a vector index; the catalog gives its metric and
+    dimensions.
+  - **Nothing is guessed.** A class whose mapping lists no properties has none
+    that are searchable.
+  - **Freshness.** `search_fingerprint(db)` digests the views, for a cache whose
+    schema fingerprint covers only collections and indexes.
+  - Measured on ArangoDB 3.11.14 and 3.12.12; arango-sparql-py tests the rules
+    against a server.
 
 ## 6. Versioning & release policy
 

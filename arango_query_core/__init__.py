@@ -26,6 +26,13 @@ from .mapping import (
 )
 from .owl_rdflib import parse_owl_with_rdflib  # rdflib is imported on call
 from .owl_turtle import mapping_to_turtle, turtle_to_mapping
+from .search_catalog import (
+    SearchableProperty,
+    SearchCatalog,
+    read_search_catalog,
+    record_search_indexes,
+    search_fingerprint,
+)
 
 __all__ = [
     "COLLECTION_NAME_RE",
@@ -57,4 +64,9 @@ __all__ = [
     "mapping_to_turtle",
     "parse_owl_with_rdflib",
     "turtle_to_mapping",
+    "SearchCatalog",
+    "SearchableProperty",
+    "record_search_indexes",
+    "read_search_catalog",
+    "search_fingerprint",
 ]
