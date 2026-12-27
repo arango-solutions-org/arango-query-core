@@ -1,7 +1,7 @@
 # arango-query-core — Product Requirements Document
 
-**Status:** Active development · **v0.3.2**
-**Last updated:** 2026-12-26
+**Status:** Active development · **v0.3.3**
+**Last updated:** 2026-12-27
 **Owner:** arango-query-core maintainers
 
 > This PRD governs the standalone `arango-query-core` distribution. The
@@ -243,7 +243,7 @@ to prevent a three-way fork.
 ## 7. Current state
 
 See [`CHANGELOG.md`](../CHANGELOG.md) for the release history. The
-latest release is 0.3.2 (2026-12-25, geometry constants). All three
+latest release is 0.3.3 (2026-12-27, the search catalog). All three
 consumers are on the 0.3.x line: `arango-cypher-py` declares
 `>=0.3.0,<0.4.0`, `arango-sparql-py` declares `>=0.3.2,<0.4.0`, and
 `contextual-data-fabric` pins `==0.3.1`.
