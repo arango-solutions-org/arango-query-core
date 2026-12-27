@@ -30,16 +30,18 @@ def test_changelog_versions_are_in_strictly_descending_order() -> None:
 
 
 def test_every_public_name_is_documented_in_the_prd() -> None:
-    """Each name in the package's and ``nl``'s ``__all__`` appears, in backticks, in the PRD."""
+    """Each name in the package's and ``nl``'s ``__all__`` appears, in backticks, in PRD §4."""
     import arango_query_core
     import arango_query_core.nl
 
     prd = (ROOT / "docs" / "PRD.md").read_text(encoding="utf-8")
+    section = re.search(r"^## 4\..*?(?=^## )", prd, re.MULTILINE | re.DOTALL)
+    assert section is not None, "docs/PRD.md has no §4 (package architecture) section"
     missing = [
         name
         for module in (arango_query_core, arango_query_core.nl)
         for name in module.__all__
-        if f"`{name}`" not in prd
+        if f"`{name}`" not in section.group(0)
     ]
     assert not missing, f"Public names missing from docs/PRD.md §4: {missing}"
 
