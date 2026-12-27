@@ -6,6 +6,19 @@ All notable changes to `arango-query-core` are documented here, per
 policy: patch (`0.x.y`) releases stay backwards-compatible; pre-1.0, **minor**
 bumps may break the API and this file must say so explicitly.
 
+## [Unreleased]
+
+### Added
+
+- **`arango_query_core.search_catalog`: which properties can be searched, and
+  through which view or index.** `record_search_indexes(db, physical_mapping)`
+  reads ArangoSearch and search-alias views, analyzers, and the details of geo
+  and vector indexes from the database into the mapping.
+  `read_search_catalog(physical_mapping)` returns the `SearchCatalog` that a
+  translator, an editor and a prompt share, and `search_fingerprint(db)`
+  changes when a view does. For the text, geo and vector searches of
+  `arango-sparql-py` and `arango-cypher-py`. No new dependency.
+
 ## [0.3.2] - 2026-12-25
 
 ### Added

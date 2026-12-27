@@ -21,6 +21,7 @@ See [`docs/PRD.md`](docs/PRD.md) for the full architecture and requirements.
 | `arango_query_core.owl_turtle` / `owl_rdflib` | OWL/Turtle ⇄ MappingBundle round-trip (rdflib optional, via the `owl` extra) |
 | `arango_query_core.aql` / `exec` / `extensions` / `errors` | AQL fragment types, safe execution helpers, extension registry, error base |
 | `arango_query_core.geometry` | WKT and GeoJSON constants for ArangoDB's geo functions: refuses a shape that ArangoDB would answer wrongly or with null, and writes rings in the direction it expects |
+| `arango_query_core.search_catalog` | Which properties of a mapping can be searched (text, geo, vector) and through which view or index; reads ArangoSearch views, analyzers and index details from a database into the mapping |
 | `arango_query_core.nl` | Language-agnostic NL→query engine shared by `arango-cypher-py`, `arango-sparql-py`, and `contextual-data-fabric`: LLM providers (OpenAI / OpenRouter / Anthropic with prompt caching), BM25/dense few-shot retrieval, caller-supplied semantic postconditions, and the generate→validate→repair loop |
 | `arango_query_core.nl.seams` | `QueryLanguageAdapter` — the eight language-specific seams an adapter implements (grammar prompt, corpus, validator, repair rules, guardrails, entity/predicate/path grounding) |
 | `arango_query_core.nl.grounding` / `pathindex` | Entity, predicate, and relationship-path grounding retrieval (seams 6-8) — inject known IDs, schema conventions, and navigation hints into the prompt |
