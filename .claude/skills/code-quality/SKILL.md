@@ -154,3 +154,17 @@ highest-reach finding, not the first one found.
   alias only `owl_rdflib` reads is not drift: both writers (ours,
   schema-analyzer's `owl_export`) emit `phys:mappingStyle`. The open items
   from 12-11 are unchanged.
+- **2026-12-28, diff-scoped review of #53 (`search_catalog.py`, 0.3.3).**
+  Found and fixed: `_entities` yielded the catch-all `"*"` entry as a class,
+  so the catalog listed `*.name` as searchable and `record_search_indexes`
+  wrote `textIndexes` into it. `mapping.py` already had the rule
+  (`all_entity_labels` skips `CATCH_ALL_KEY`); `_entities` now skips it too.
+  No consumer had a `"*"` entry yet, so it was latent. Left open: `_inverted_index`
+  re-fetches a collection's index list once per inverted index a
+  `search-alias` view references, on the fingerprint's often-asked path; a
+  per-call cache would remove the repeats. Not flagged, on purpose:
+  `_field_path`'s `field`-else-name fallback vs `mapping.py`'s (one expression;
+  `_field_path` also reads `path` and refuses dotted names); `_link_analyzer`
+  vs `_index_analyzer` (different ArangoDB inheritance rules); `_NOT_TEXT` vs
+  the OWL type tables (a different question); `_WGS84` vs `geometry.CRS84`
+  (the same reference system named for different jobs).

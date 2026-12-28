@@ -34,6 +34,8 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Literal
 
+from .mapping import CATCH_ALL_KEY
+
 __all__ = [
     "SearchCatalog",
     "SearchKind",
@@ -209,9 +211,13 @@ def _dicts(value: Any) -> Iterator[dict[str, Any]]:
 
 
 def _entities(physical_mapping: Mapping[str, Any] | None) -> Iterator[tuple[str, str, dict[str, Any]]]:
-    """``(name, collection, spec)`` of each entity stored in a collection."""
+    """``(name, collection, spec)`` of each entity stored in a collection. The
+    catch-all entry (:data:`~arango_query_core.mapping.CATCH_ALL_KEY`) maps
+    labels the mapping does not name, and is not a class of its own."""
     entities = (physical_mapping or {}).get("entities")
     for name, spec in entities.items() if isinstance(entities, dict) else ():
+        if name == CATCH_ALL_KEY:
+            continue
         collection = _name(spec.get("collectionName")) if isinstance(spec, dict) else None
         if collection:
             yield str(name), collection, spec

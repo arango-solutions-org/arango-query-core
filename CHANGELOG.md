@@ -6,6 +6,16 @@ All notable changes to `arango-query-core` are documented here, per
 policy: patch (`0.x.y`) releases stay backwards-compatible; pre-1.0, **minor**
 bumps may break the API and this file must say so explicitly.
 
+## [Unreleased]
+
+### Fixed
+
+- **`search_catalog` no longer treats the catch-all entity `"*"` as a class.**
+  `read_search_catalog` listed its properties as `*.name` and so on, which the
+  editor and the NL prompt would offer as searchable, and
+  `record_search_indexes` wrote `textIndexes` into it. Both now skip
+  `CATCH_ALL_KEY`, as `MappingResolver.all_entity_labels` does.
+
 ## [0.3.3] - 2026-12-27
 
 ### Added
