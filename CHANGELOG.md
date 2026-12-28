@@ -6,7 +6,7 @@ All notable changes to `arango-query-core` are documented here, per
 policy: patch (`0.x.y`) releases stay backwards-compatible; pre-1.0, **minor**
 bumps may break the API and this file must say so explicitly.
 
-## [Unreleased]
+## [0.3.4] - 2026-12-28
 
 ### Added
 
@@ -17,6 +17,11 @@ bumps may break the API and this file must say so explicitly.
   that is what a query names. Without `of` nothing changes. `metric`,
   `dimensions` and `index` fill in for a mapping that lists no index details;
   the index's own win.
+
+### Changed
+
+- **`search_catalog` lists a collection's indexes once per reading of the views,**
+  however many `search-alias` views refer to them.
 
 ### Fixed
 
@@ -576,6 +581,7 @@ Initial standalone release — extraction step 1 (see `docs/PRD.md`).
 - Zero hard runtime dependencies; `owl` / `nl` / `dev` extras.
 - CI: ruff (lint + format), mypy, pytest on Python 3.11 / 3.12.
 
+[0.3.4]: https://github.com/arango-solutions-org/arango-query-core/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/arango-solutions-org/arango-query-core/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/arango-solutions-org/arango-query-core/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/arango-solutions-org/arango-query-core/compare/v0.3.0...v0.3.1
