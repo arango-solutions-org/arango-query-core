@@ -18,7 +18,13 @@ What it writes, on an entity of the physical mapping::
 
 one entry per view and analyzer, with nested fields dotted, and on the entity's
 ``indexes`` entries ``geoJson`` (type ``geo``) and ``params`` (type ``vector``),
-under ArangoDB's own names. A view is not put among ``indexes``: consumers pick
+under ArangoDB's own names. A database does not say which text an embedding was
+made from, nor by which model, so the mapping has to, on the property that holds
+the embedding::
+
+    "bodyEmbedding": {"embedding": {"of": "body", "space": "tickets-minilm-v2"}}
+
+A view is not put among ``indexes``: consumers pick
 an index hint from that list, and a view is not one.
 
 Behaviour was measured on ArangoDB 3.11.14 and 3.12.12.
@@ -90,6 +96,14 @@ class SearchableProperty:
     """Vector only: ``cosine``, ``l2`` or ``innerProduct``."""
     dimensions: int | None = None
     """Vector only."""
+    text_field: str | None = None
+    """Vector only: where :attr:`prop`, a text, is stored, dotted when nested;
+    :attr:`fields` holds its embeddings. ``None`` where the mapping links no
+    text: :attr:`prop` is then the embedding itself, which can be compared with
+    a vector, not with a text."""
+    space: str | None = None
+    """Vector only: the embedding space, a name the mapping gives the model that
+    made the embeddings. Only vectors of one space can be compared."""
 
     @property
     def name(self) -> str:
@@ -108,7 +122,7 @@ class SearchCatalog:
 
     def names(self, kind: SearchKind) -> tuple[str, ...]:
         """``Class.property`` of each property searchable as *kind*."""
-        return tuple(p.name for p in self.of(kind))
+        return tuple(dict.fromkeys(p.name for p in self.of(kind)))
 
     def get(self, entity: str, prop: str, kind: SearchKind) -> SearchableProperty | None:
         return next((p for p in self.of(kind) if (p.entity, p.prop) == (entity, prop)), None)
@@ -122,7 +136,9 @@ def read_search_catalog(physical_mapping: Mapping[str, Any] | None) -> SearchCat
     * by text when a ``textIndexes`` entry of its class lists its field;
     * by place when its ``geometry`` says it is stored in a way ArangoDB's geo
       functions read, or, with no ``geometry``, when a geo index serves it;
-    * by vector when a vector index covers its field.
+    * by vector when a vector index covers its field, or its ``embedding`` names
+      one. When the ``embedding`` says which property it was made from (``of``),
+      that text is the searchable one, and is listed instead.
 
     Nothing is guessed: a class whose mapping lists no properties has none that
     are searchable. When several indexes serve one property, the first listed
@@ -136,7 +152,8 @@ def read_search_catalog(physical_mapping: Mapping[str, Any] | None) -> SearchCat
             for read in (_text, _geo, _vector):
                 how = read(spec, prop_spec, dotted)
                 if how is not None:
-                    found.append(SearchableProperty(entity, prop, collection=collection, **how))
+                    listed = how.pop("of", None) or prop
+                    found.append(SearchableProperty(entity, listed, collection=collection, **how))
     return SearchCatalog(tuple(sorted(found, key=lambda p: (p.entity, p.prop, p.kind))))
 
 
@@ -181,19 +198,34 @@ def _geometry_fields(geometry: Any, field: str) -> tuple[str, ...]:
     return tuple(".".join(path) if path else "" for path in paths)
 
 
-def _vector(entity: Mapping[str, Any], _prop: Mapping[str, Any], field: str) -> dict[str, Any] | None:
-    for index in _indexes(entity, "vector", (field,)) if field else ():
-        raw = index.get("params")
-        params = raw if isinstance(raw, Mapping) else {}
-        dimensions = params.get("dimension")
-        return {
-            "kind": "vector",
-            "fields": (field,),
-            "index": _name(index.get("name")),
-            "metric": _name(params.get("metric")),
-            "dimensions": dimensions if type(dimensions) is int else None,
-        }
-    return None
+def _vector(entity: Mapping[str, Any], prop: Mapping[str, Any], field: str) -> dict[str, Any] | None:
+    if not field:
+        return None
+    raw = prop.get("embedding")
+    declared = raw if isinstance(raw, Mapping) else {}
+    index = next(_indexes(entity, "vector", (field,)), None)
+    if index is None:
+        # A mapping that lists no indexes may still name the one there is.
+        if _name(declared.get("index")) is None:
+            return None
+        index = {"name": declared["index"]}
+    raw = index.get("params")
+    # What the index was built with holds, whatever the mapping says of it.
+    params = {"metric": declared.get("metric"), "dimension": declared.get("dimensions")}
+    params.update(raw if isinstance(raw, Mapping) else {})
+    dimensions = params["dimension"]
+    of, properties = _name(declared.get("of")), dict(_properties(entity))
+    text = _field_path(of, properties[of]) if of in properties else None
+    return {
+        "kind": "vector",
+        "fields": (field,),
+        "index": _name(index.get("name")),
+        "metric": _name(params["metric"]),
+        "dimensions": dimensions if type(dimensions) is int else None,
+        "space": _name(declared.get("space")),
+        "of": of if text else None,
+        "text_field": ".".join(text) if text else None,
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -459,6 +459,52 @@ def test_a_vector_index_gives_its_metric_and_dimensions() -> None:
     assert (unknown.metric, unknown.dimensions) == (None, None)
 
 
+EMBEDDING = {"of": "body", "space": "minilm", "dimensions": 8, "metric": "cosine"}
+VECTOR_INDEX = {**VECTOR, "fields": ["vec"], "params": {"metric": "l2", "dimension": 4}}
+
+
+def test_a_text_is_searched_through_the_embedding_that_names_it() -> None:
+    physical = mapping(
+        {"body": {"field": "text"}, "bodyVector": {"field": "vec", "embedding": EMBEDDING}},
+        indexes=[VECTOR_INDEX],
+    )
+    found = read_search_catalog(physical)
+    assert found.names("vector") == ("Ticket.body",)
+    vector = found.get("Ticket", "body", "vector")
+    assert vector is not None
+    assert (vector.text_field, vector.fields, vector.space) == ("text", ("vec",), "minilm")
+    # The index is what a search runs on: it wins over the declaration.
+    assert (vector.index, vector.metric, vector.dimensions) == ("x", "l2", 4)
+
+
+def test_an_embedding_may_name_an_index_the_mapping_does_not_list() -> None:
+    def vectors(**embedding: Any) -> tuple:
+        properties = {"body": {}, "vec": {"embedding": {**EMBEDDING, **embedding}}}
+        return read_search_catalog(mapping(properties)).of("vector")
+
+    (vector,) = vectors(index="by_hand")
+    assert (vector.index, vector.metric, vector.dimensions) == ("by_hand", "cosine", 8)
+    assert vectors() == ()  # nothing says there is an index
+
+
+@pytest.mark.parametrize("embedding", [{}, {"space": "minilm"}, {"of": "gone"}, {"of": 3}, "body", None])
+def test_an_embedding_of_no_known_text_is_listed_itself(embedding: Any) -> None:
+    physical = mapping({"body": {}, "vec": {"embedding": embedding}}, indexes=[VECTOR_INDEX])
+    (vector,) = read_search_catalog(physical).of("vector")
+    assert (vector.name, vector.text_field) == ("Ticket.vec", None)
+
+
+def test_the_first_listed_of_two_embeddings_of_one_text_is_used() -> None:
+    physical = mapping(
+        {"body": {}, "new": {"embedding": {"of": "body"}}, "a_old": {"embedding": {"of": "body"}}},
+        indexes=[{**VECTOR, "fields": ["a_old"]}, {**VECTOR, "fields": ["new"]}],
+    )
+    found = read_search_catalog(physical)
+    assert found.names("vector") == ("Ticket.body",)
+    first = found.get("Ticket", "body", "vector")
+    assert first is not None and first.fields == ("new",)
+
+
 @pytest.mark.parametrize(
     "physical",
     [

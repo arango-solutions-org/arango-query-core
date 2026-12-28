@@ -8,6 +8,16 @@ bumps may break the API and this file must say so explicitly.
 
 ## [Unreleased]
 
+### Added
+
+- **`search_catalog` reads a property mapping's `embedding`.** A property that
+  holds embeddings can say which text they were made from (`of`) and by which
+  model (`space`, a name). The catalog then lists the text as searchable by
+  vector (`Ticket.body`, with the new `text_field` and `space` attributes), since
+  that is what a query names. Without `of` nothing changes. `metric`,
+  `dimensions` and `index` fill in for a mapping that lists no index details;
+  the index's own win.
+
 ### Fixed
 
 - **`search_catalog` no longer treats the catch-all entity `"*"` as a class.**
