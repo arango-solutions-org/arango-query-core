@@ -514,5 +514,30 @@ def test_the_fingerprint_follows_the_index_behind_an_alias() -> None:
     assert fingerprint(analyzer="text_en") != fingerprint()
 
 
+def test_a_collection_is_asked_once_for_the_inverted_indexes_of_all_views() -> None:
+    two = {
+        "type": "search-alias",
+        "indexes": [{"collection": "tickets", "index": i} for i in ("inv", "inv2")],
+    }
+    indexes = inverted([{"name": "body", "analyzer": "text_en", "features": FNP}])
+    indexes.append(
+        {**indexes[1], "name": "inv2", "fields": [{"name": "title", "analyzer": "text_de", "features": FNP}]}
+    )
+    views = {"a": ALIAS, "b": two}
+
+    db = FakeDatabase(views, {"tickets": indexes})
+    assert search_fingerprint(db)
+    assert db.asked == ["tickets"]
+
+    db = FakeDatabase(views, {"tickets": indexes})
+    physical = mapping({"body": {}, "title": {}})
+    assert recorded(db, physical) == [
+        {"view": "a", "analyzer": "text_en", "fields": ["body"]},
+        {"view": "b", "analyzer": "text_de", "fields": ["title"]},
+        {"view": "b", "analyzer": "text_en", "fields": ["body"]},
+    ]
+    assert db.asked == ["tickets"]
+
+
 def test_a_database_without_views_has_an_empty_fingerprint() -> None:
     assert search_fingerprint(FakeDatabase()) == ""
