@@ -293,6 +293,26 @@ def test_classes_that_share_a_collection_each_record_their_own_fields() -> None:
     )
 
 
+def test_the_catch_all_entry_is_not_a_class() -> None:
+    db = FakeDatabase({"v": links(all={"analyzers": ["text_en"], "includeAllFields": True})})
+    catch_all = {
+        "style": "LABEL",
+        "collectionName": "all",
+        "typeField": "kind",
+        "properties": {"name": {"field": "name"}, "place": {"geometry": {"encoding": "geojson"}}},
+        "textIndexes": [{"view": "old", "analyzer": "text_en", "fields": ["name"]}],
+    }
+    physical = {
+        "entities": {
+            "Ticket": {"collectionName": "all", "properties": {"body": {"field": "body"}}},
+            "*": copy.deepcopy(catch_all),
+        }
+    }
+    record_search_indexes(db, physical)
+    assert physical["entities"]["*"] == catch_all
+    assert [p.name for p in read_search_catalog(physical).properties] == ["Ticket.body"]
+
+
 def test_the_first_view_by_name_serves_a_property_that_several_index() -> None:
     link = {"fields": {"body": {"analyzers": ["text_en"]}}}
     db = FakeDatabase({"b": links(tickets=link), "a": links(tickets=link), "c": links(other=link)})
