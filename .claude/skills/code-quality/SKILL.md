@@ -159,10 +159,11 @@ highest-reach finding, not the first one found.
   so the catalog listed `*.name` as searchable and `record_search_indexes`
   wrote `textIndexes` into it. `mapping.py` already had the rule
   (`all_entity_labels` skips `CATCH_ALL_KEY`); `_entities` now skips it too.
-  No consumer had a `"*"` entry yet, so it was latent. Left open: `_inverted_index`
-  re-fetches a collection's index list once per inverted index a
-  `search-alias` view references, on the fingerprint's often-asked path; a
-  per-call cache would remove the repeats. Not flagged, on purpose:
+  No consumer had a `"*"` entry yet, so it was latent. Also fixed, as a
+  follow-up: `_inverted_index` re-fetched a collection's index list once per
+  inverted index a `search-alias` view references, on the fingerprint's
+  often-asked path; `_views` now lists each collection's indexes once per
+  call. Not flagged, on purpose:
   `_field_path`'s `field`-else-name fallback vs `mapping.py`'s (one expression;
   `_field_path` also reads `path` and refuses dotted names); `_link_analyzer`
   vs `_index_analyzer` (different ArangoDB inheritance rules); `_NOT_TEXT` vs

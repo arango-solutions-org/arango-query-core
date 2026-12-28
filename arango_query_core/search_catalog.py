@@ -417,13 +417,16 @@ def _views(db: Any, *, log_level: int) -> Iterator[tuple[str, str, dict[str, Any
     """``(name, type, definition)`` of each view that can be read. The
     definition of a ``search-alias`` view is its inverted indexes' own. A view
     that cannot be read is logged at *log_level* and left out."""
+    # A collection's indexes are listed once however many inverted indexes on
+    # it the views refer to: the fingerprint is asked often.
+    indexes_of: dict[str, list[dict[str, Any]]] = {}
     for listed in sorted(db.views(), key=lambda view: str(view.get("name"))):
         name, kind = str(listed.get("name")), str(listed.get("type"))
         try:
             view = db.view(name)
             if kind == "search-alias":
                 indexes = [
-                    (ref["collection"], _inverted_index(db, ref["collection"], ref["index"]))
+                    (ref["collection"], _inverted_index(db, ref["collection"], ref["index"], indexes_of))
                     for ref in _dicts(view.get("indexes"))
                 ]
                 yield name, kind, {"indexes": indexes}
@@ -433,8 +436,12 @@ def _views(db: Any, *, log_level: int) -> Iterator[tuple[str, str, dict[str, Any
             logger.log(log_level, "could not read view %r; it is left out", name, exc_info=True)
 
 
-def _inverted_index(db: Any, collection: str, name: str) -> dict[str, Any]:
-    index = next(i for i in db.collection(collection).indexes() if i.get("name") == name)
+def _inverted_index(
+    db: Any, collection: str, name: str, indexes_of: dict[str, list[dict[str, Any]]]
+) -> dict[str, Any]:
+    if collection not in indexes_of:
+        indexes_of[collection] = db.collection(collection).indexes()
+    index = next(i for i in indexes_of[collection] if i.get("name") == name)
     keep = ("fields", "analyzer", "features", "include_all_fields")
     return {key: index.get(key) for key in keep}
 
